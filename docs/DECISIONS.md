@@ -32,3 +32,14 @@
 - **Tanggal:** 22 November 2026
 - **Keputusan:** semua dependensi, termasuk turunannya, di-pin setelah diuji. Pilih rilis yang berumur minimal 7 hari, kecuali untuk perbaikan security mendesak.
 - **Alasan:** setup bisa diulang dan risiko rilis baru yang bermasalah lebih kecil.
+
+## D-005: Desain panel CP1
+
+- **Tanggal:** 22 November 2026
+- **Dasar persetujuan:** dialog pilihan ditutup tanpa jawaban, lalu pemilik meminta "lanjutkan". Opsi rekomendasi dipakai dan masih bisa direvisi saat review.
+- **Susunan:** langkah sekarang di atas, form di bawahnya. Kontrol sesi dan status privasi tidak ikut scroll.
+- **Jendela:** selalu di atas, dibuka di tepi kanan, tetap jendela biasa yang bisa diklik.
+- **Tema:** ikut Windows. Satu aksen teal, font Segoe UI. Oranye disimpan untuk highlight CP2. Pada High Contrast, warna sistem dipakai apa adanya.
+- **Copy:** "Mulai panduan", "Jeda", "Hentikan", menggantikan label Pause dan Stop di PRD §6.2 supaya sesuai FR-18.
+- **Keamanan UI:** semua teks memakai `TextLabel` (plain text), karena teks AI dan judul jendela tidak tepercaya.
+- **Ditunda:** `config.py`, sampai ada konfigurasi yang benar-benar dibaca.

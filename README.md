@@ -2,7 +2,7 @@
 
 AI Visual Tutor untuk Windows. Kaelo menyorot tombol yang perlu diklik, dan pengguna tetap melakukan klik sendiri.
 
-> **Status: Experimental, CP0 (fondasi repo).** Aplikasinya belum bisa dijalankan. Saat ini baru environment dan smoke test.
+> **Status: Experimental, CP1 (kerangka aplikasi).** Panel sudah bisa dibuka dan diisi. Panduan, highlight, screenshot, dan AI belum tersedia.
 
 ## Dokumen
 
@@ -37,13 +37,22 @@ python -m pytest
 python -m pip check
 ```
 
-Hasil yang benar: `8 passed` dan `No broken requirements found.`
+Hasil yang benar: `94 passed` dan `No broken requirements found.`
 
-Test tidak membutuhkan API key atau internet, dan tidak mengambil screenshot.
+Test tidak membutuhkan API key atau internet, tidak menampilkan jendela, dan tidak mengambil screenshot layar.
 
 ## Menjalankan aplikasi
 
-Belum tersedia. Perintahnya ditambahkan di CP1.
+Dari folder project, dengan `.venv` aktif:
+
+```powershell
+$env:PYTHONPATH = "src"
+python -m kaelo.main
+```
+
+Panel muncul di kanan layar dan tetap di atas jendela lain. Panel bisa dipindah, diperkecil, dan di-minimize. Tutup dengan tombol X atau Ctrl+C di terminal.
+
+Tema mengikuti setting gelap, terang, dan High Contrast Windows.
 
 ## Troubleshooting
 
@@ -56,11 +65,14 @@ Belum tersedia. Perintahnya ditambahkan di CP1.
 .\.venv\Scripts\python.exe -m pytest
 ```
 
+**`No module named kaelo`.** `PYTHONPATH` hanya berlaku di terminal tempat kamu mengesetnya. Jalankan lagi `$env:PYTHONPATH = "src"` dari folder project.
+
 **`python` memakai versi yang salah.** Venv belum aktif. Aktifkan dulu atau pakai perintah langsung di atas.
 
 ## Privasi, biaya, dan batasan
 
-- CP0 tidak mengambil screenshot dan tidak memanggil API, jadi tidak ada biaya.
+- Versi CP1 tidak mengambil screenshot dan tidak memanggil API, jadi tidak ada biaya.
+- Teks tujuan yang kamu ketik hanya ada di memori dan hilang saat aplikasi ditutup.
 - Provider default adalah `mock`.
 - Gemini baru dipasang di CP5 dan **khusus developer serta pengguna 18+**, mengikuti [terms Gemini API](https://aistudio.google.com/docs/terms).
 - Pada paket Gemini gratis, gambar yang dikirim dapat dipakai Google untuk pengembangan produk dan dibaca reviewer manusia. Paket berbayar disarankan.
