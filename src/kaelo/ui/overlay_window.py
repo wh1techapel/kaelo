@@ -11,6 +11,7 @@ Tiga keputusan penting:
    screenshot menjadi tugas screen/coordinates.py di CP6, bukan modul ini.
 """
 
+import math
 from dataclasses import dataclass
 
 from PySide6.QtCore import QPoint, QRect, QRectF, QSize, Qt, Signal
@@ -20,24 +21,28 @@ from PySide6.QtGui import (
     QFontMetrics,
     QGuiApplication,
     QPainter,
+    QPainterPath,
     QPaintEvent,
     QPen,
     QScreen,
 )
 from PySide6.QtWidgets import QWidget
 
-from kaelo.ui.theme import HIGHLIGHT, HIGHLIGHT_OUTLINE, HIGHLIGHT_TEXT
-from kaelo.ui.widgets import line_pen, paint_corners
+from kaelo.ui.theme import HIGHLIGHT, HIGHLIGHT_OUTLINE, HIGHLIGHT_TEXT, with_alpha
 
-RING_PADDING = 8
+# Elips melingkari target seperti dilingkari spidol (CP6). Sumbu elips = sisi target / akar 2
+# ditambah RING_OFFSET, jadi sudut target selalu di dalam elips. Pendar hanya ke luar.
+RING_OFFSET = 10
+GLOW_WIDTH = 14
+RING_MARGIN = GLOW_WIDTH // 2 + 1  # ruang pendar di luar elips
+FRAME_RADIUS = 12
 MIN_TARGET_SIDE = 4
 # Di atas ini highlight praktis menutup seluruh layar dan tidak menunjuk apa pun.
 MAX_SCREEN_COVERAGE = 0.95
 
-OUTLINE_WIDTH = 6
+OUTLINE_WIDTH = 5
 ACCENT_WIDTH = 3
-ARM_LENGTH = 18
-CORNER_RADIUS = 6
+GLOW_ALPHA = 70
 
 LABEL_GAP = 4
 LABEL_PADDING = 10
@@ -61,6 +66,8 @@ class HighlightLayout:
     window: QRect
     ring: QRect
     label: QRect | None
+    target: QRect
+    ellipse: bool = True  # False: target terlalu besar, pakai bingkai bulat sudut
 
 
 def layout_highlight(
@@ -77,13 +84,41 @@ def layout_highlight(
     ):
         return None
 
-    padding = RING_PADDING
-    ring = target.adjusted(-padding, -padding, padding, padding).intersected(screen)
+    # Elips untuk target biasa. Target sangat besar memakai bingkai yang tetap muat di layar.
+    ellipse = screen.contains(ring_rect(target))
+    ring = (ring_rect(target) if ellipse else frame_rect(target)).intersected(screen)
     label = _place_label(ring, screen, label_size) if label_size else None
     window = ring.united(label) if label else ring
     if window == screen:
         return None
-    return HighlightLayout(window=window, ring=ring, label=label)
+    return HighlightLayout(
+        window=window, ring=ring, label=label, target=QRect(target), ellipse=ellipse
+    )
+
+
+def ellipse_box(target: QRect) -> QRectF:
+    """Elips terkecil (dengan jarak RING_OFFSET) yang memuat keempat sudut target."""
+    center = QRectF(target).center()
+    half_width = target.width() / math.sqrt(2) + RING_OFFSET
+    half_height = target.height() / math.sqrt(2) + RING_OFFSET
+    return QRectF(
+        center.x() - half_width, center.y() - half_height, 2 * half_width, 2 * half_height
+    )
+
+
+def frame_box(target: QRect) -> QRectF:
+    return QRectF(target).adjusted(-RING_OFFSET, -RING_OFFSET, RING_OFFSET, RING_OFFSET)
+
+
+def frame_rect(target: QRect) -> QRect:
+    box = frame_box(target).adjusted(-RING_MARGIN, -RING_MARGIN, RING_MARGIN, RING_MARGIN)
+    return box.toAlignedRect()
+
+
+def ring_rect(target: QRect) -> QRect:
+    """Area jendela overlay untuk elips beserta pendarnya."""
+    box = ellipse_box(target).adjusted(-RING_MARGIN, -RING_MARGIN, RING_MARGIN, RING_MARGIN)
+    return box.toAlignedRect()
 
 
 def _place_label(ring: QRect, screen: QRect, size: QSize) -> QRect | None:
@@ -126,9 +161,27 @@ class OverlayWindow(QWidget):
         self._font.setPixelSize(LABEL_FONT_PIXELS)
         self._font.setWeight(QFont.Weight.DemiBold)
         self._layout: HighlightLayout | None = None
+        self._suppressed = False
         self.label_text = ""
 
         self._watch_screens()
+
+    @property
+    def has_highlight(self) -> bool:
+        """Ada target yang sedang ditandai, terlihat atau sedang disembunyikan sementara."""
+        return self._layout is not None
+
+    def set_suppressed(self, suppressed: bool) -> None:
+        """Sembunyikan sementara tanpa membuang posisi, misalnya saat pengguna pindah aplikasi.
+
+        Tidak memancarkan `highlight_changed`, karena panduannya tidak berhenti.
+        """
+        self._suppressed = suppressed
+        if suppressed:
+            self.hide()
+        elif self._layout is not None:
+            self.show()
+            self.raise_()
 
     def show_highlight(self, rect: QRect, label: str = "") -> bool:
         """Tampilkan highlight. False berarti target ditolak dan highlight lama dihapus."""
@@ -146,8 +199,9 @@ class OverlayWindow(QWidget):
         self._layout = layout
         self.label_text = text
         self.setGeometry(layout.window)
-        self.show()
-        self.raise_()
+        if not self._suppressed:
+            self.show()
+            self.raise_()
         self.update()
         self.highlight_changed.emit(True)
         return True
@@ -167,25 +221,40 @@ class OverlayWindow(QWidget):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         # Layout memakai koordinat global, sedangkan painter memakai koordinat jendela.
         painter.translate(-self._layout.window.topLeft())
-        self._paint_ring(painter, self._layout.ring)
+        self._paint_ring(painter, self._layout)
         if self._layout.label is not None:
             self._paint_label(painter, self._layout.label)
         painter.end()
 
-    def _paint_ring(self, painter: QPainter, ring: QRect) -> None:
-        # Seluruh garis berada di padding, supaya target sendiri tidak tertutup.
-        inset = OUTLINE_WIDTH / 2 + 0.5
-        box = QRectF(ring).adjusted(inset, inset, -inset, -inset)
-        arm = min(ARM_LENGTH, box.width() / 2, box.height() / 2)
-        radius = min(CORNER_RADIUS, arm)
-        # Garis luar gelap membuat oranye tetap terlihat di aplikasi terang.
-        for color, width in ((HIGHLIGHT_OUTLINE, OUTLINE_WIDTH), (HIGHLIGHT, ACCENT_WIDTH)):
-            paint_corners(painter, box, line_pen(QColor(color), width), arm, radius)
+    def _paint_ring(self, painter: QPainter, layout: HighlightLayout) -> None:
+        """Elips bercahaya di sekitar target, bahasa visual pendar Kaelo."""
+        ellipse = QPainterPath()
+        if layout.ellipse:
+            ellipse.addEllipse(ellipse_box(layout.target))
+        else:
+            # Sudut 12 dengan jarak 10: sudut target tetap di dalam garis.
+            ellipse.addRoundedRect(frame_box(layout.target), FRAME_RADIUS, FRAME_RADIUS)
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        # Pendar hanya di luar elips, supaya target tetap jernih.
+        outside = QPainterPath()
+        outside.addRect(QRectF(self._layout.window).adjusted(-GLOW_WIDTH, -GLOW_WIDTH, GLOW_WIDTH, GLOW_WIDTH))
+        painter.save()
+        painter.setClipPath(outside.subtracted(ellipse))
+        # Tiga lapis makin tipis makin pekat: pendar memudar keluar, bukan pita datar.
+        for scale, alpha in ((1.0, GLOW_ALPHA // 3), (0.65, GLOW_ALPHA // 2), (0.35, GLOW_ALPHA)):
+            painter.setPen(QPen(with_alpha(HIGHLIGHT, alpha), GLOW_WIDTH * scale))
+            painter.drawPath(ellipse)
+        painter.restore()
+        # Garis luar gelap supaya oranye tetap terlihat di aplikasi terang.
+        for color, width in ((QColor(HIGHLIGHT_OUTLINE), OUTLINE_WIDTH), (QColor(HIGHLIGHT), ACCENT_WIDTH)):
+            painter.setPen(QPen(color, width))
+            painter.drawPath(ellipse)
 
     def _paint_label(self, painter: QPainter, label: QRect) -> None:
         painter.setPen(QPen(QColor(HIGHLIGHT_OUTLINE), 1))
         painter.setBrush(QColor(HIGHLIGHT))
-        painter.drawRoundedRect(QRectF(label).adjusted(0.5, 0.5, -0.5, -0.5), 6, 6)
+        box = QRectF(label).adjusted(0.5, 0.5, -0.5, -0.5)
+        painter.drawRoundedRect(box, box.height() / 2, box.height() / 2)
         painter.setPen(QColor(HIGHLIGHT_TEXT))
         painter.setFont(self._font)
         # drawText tidak merender HTML, jadi aman untuk teks dari AI.

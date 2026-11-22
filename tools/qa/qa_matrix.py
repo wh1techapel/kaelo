@@ -5,6 +5,7 @@ argv: out_dir theme(ember|hc) label
 """
 
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -57,6 +58,9 @@ def fake_obs_and_capture():
         return WindowState(None, rect, QPoint(0, 0), ratio)
 
     Win32Windows.inspect = inspect
+    # Pelacak CP6 menganggap pengguna selalu di Kaelo, supaya compact tidak mengecil.
+    Win32Windows.foreground_process_id = lambda self: os.getpid()
+    Win32Windows.activate = lambda self, target: True
 
     def capture(self, target, handles):
         image = QImage(1600, 900, QImage.Format.Format_RGB32)
@@ -77,7 +81,7 @@ def main():
     if THEME == "hc":
         apply_theme(app, None)
     owned, leave = entry._open_kaelo(app)
-    coordinator, overlay, compact, main_window, controller, session = owned
+    coordinator, _bubble, overlay, compact, main_window, controller, session = owned
     settle(app)
     area = app.primaryScreen().availableGeometry()
 

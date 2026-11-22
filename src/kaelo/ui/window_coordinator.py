@@ -10,11 +10,16 @@ Aturan lifecycle (docs/CP2-R.md):
 - Gambar jendela hanya diambil selama sesi berizin: atas permintaan (contoh layar) dan
   setiap kali langkah diminta dari AI. Highlight sudah hilang saat gambar diambil.
 - Gemini berjalan di thread latar (ai/worker.py). Jawaban setelah Akhiri dibuang.
+- CP6: sebelum melihat, Kaelo membawa jendela target ke depan. Selama sesi, TargetWatcher
+  memantau jendela itu: highlight ikut bergeser, dan saat pengguna pindah ke aplikasi lain
+  highlight disembunyikan dan compact mengecil menjadi bola Kaelo.
 """
+
+from functools import partial
 
 from collections.abc import Callable
 
-from PySide6.QtCore import QObject, Qt
+from PySide6.QtCore import QObject, Qt, QTimer
 from PySide6.QtWidgets import QApplication
 
 from kaelo.ai.gemini_provider import encode_for_ai
@@ -23,10 +28,12 @@ from kaelo.ai.provider import AIError, ErrorKind, GuidanceRequest
 from kaelo.ai.worker import GuidanceWorker
 from kaelo.screen.capture import CaptureFailure, CaptureService
 from kaelo.screen.coordinates import bbox_to_physical, physical_to_logical
-from kaelo.screen.windows import Problem, WindowSystem
+from kaelo.screen.watcher import Presence, TargetWatcher
+from kaelo.screen.windows import Problem, WindowState, WindowSystem
 from kaelo.tutor.controller import GuidanceController, State, Summary
 from kaelo.ui.compact_window import CompactWindow
 from kaelo.ui.consent_dialog import ConsentDialog
+from kaelo.ui.kaelo_bubble import KaeloBubble
 from kaelo.ui.main_window import MainWindow
 from kaelo.ui.overlay_window import OverlayWindow
 
@@ -55,6 +62,8 @@ NO_HIGHLIGHT = {
     Problem.HIDDEN: "Jendela pilihanmu tidak terlihat. Tampilkan dulu, lalu klik Lanjutkan.",
 }
 HIGHLIGHT_FAILED = "Kotak tidak bisa ditampilkan di posisi ini. Geser jendelanya, lalu Lanjutkan."
+# Jeda setelah jendela dibawa ke depan, supaya Windows selesai menggambarnya sebelum diambil.
+ACTIVATE_SETTLE_MS = 250
 NO_TARGET_NOTICE = "Kaelo tidak yakin letaknya, jadi tidak ada kotak. Ikuti petunjuk di atas."
 
 AI_ERRORS = {
@@ -129,6 +138,10 @@ class WindowCoordinator(QObject):
         provider = controller.provider
         self._demo = provider.is_demo
         self.worker = GuidanceWorker(provider, self)
+        self.watcher = TargetWatcher(windows, parent=self)
+        self.bubble = KaeloBubble()
+        self._collapsed = False
+        self._capture_token = 0  # gambar yang ditunda; token lama berarti sudah basi
         self.consent = ConsentDialog(
             main,
             windows.find_targets,
@@ -156,6 +169,8 @@ class WindowCoordinator(QObject):
         controller.analysis_requested.connect(self._analyze)
         self.worker.finished.connect(controller.receive)
         self.worker.failed.connect(controller.fail)
+        self.watcher.changed.connect(self._on_watch)
+        self.bubble.clicked.connect(self._return_to_guide)
 
     def shutdown(self) -> None:
         """Bersihkan sesi lalu keluar. Aman dipanggil lebih dari sekali."""
@@ -163,10 +178,11 @@ class WindowCoordinator(QObject):
             return
         self._left = True
         self.worker.cancel()
+        self.watcher.stop()
         self._controller.stop()
         self._overlay.clear_highlight()
         # hide, bukan close: close pada compact berarti kembali ke main.
-        for window in (self.consent, self._compact, self._main):
+        for window in (self.consent, self.bubble, self._compact, self._main):
             window.hide()
         self._leave()
 
@@ -232,19 +248,43 @@ class WindowCoordinator(QObject):
             self._compact.show_snapshot(result)
 
     def _analyze(self) -> None:
-        """Ambil gambar bila perlu, lalu minta langkah dari provider di belakang layar."""
+        """Bawa jendela target ke depan, ambil gambar bila perlu, lalu minta langkahnya."""
         controller = self._controller
         target = controller.target
         if target is None or self._left:
             return
-        feedback, number = controller.pending
-        image, size = b"", (0, 0)
+        self._windows.activate(target)
+        self.watcher.watch(target)
         if controller.provider.needs_image:
-            result = self._capture_service.capture(target, self._kaelo_windows())
-            if isinstance(result, CaptureFailure):
-                controller.fail(AIError(ErrorKind.CAPTURE, CAPTURE_PROBLEMS[result]))
-                return
-            image, size = encode_for_ai(result.image)
+            # Windows butuh sesaat untuk menggambar jendela yang baru dibawa ke depan.
+            self._capture_token += 1
+            QTimer.singleShot(ACTIVATE_SETTLE_MS, partial(self._capture_and_send, self._capture_token))
+        else:
+            self._send(b"", (0, 0))
+
+    def _capture_and_send(self, token: int) -> None:
+        controller = self._controller
+        target = controller.target
+        # Bisa saja sesi sudah diakhiri atau permintaannya sudah berganti selama menunggu.
+        if (
+            self._left
+            or target is None
+            or controller.state is not State.ANALYZING
+            or token != self._capture_token
+        ):
+            return
+        result = self._capture_service.capture(target, self._kaelo_windows())
+        if isinstance(result, CaptureFailure):
+            controller.fail(AIError(ErrorKind.CAPTURE, CAPTURE_PROBLEMS[result]))
+            return
+        self._send(*encode_for_ai(result.image))
+
+    def _send(self, image: bytes, size: tuple[int, int]) -> None:
+        controller = self._controller
+        target = controller.target
+        if target is None:
+            return
+        feedback, number = controller.pending
         step = controller.step
         request = GuidanceRequest(
             goal=controller.goal,
@@ -269,11 +309,65 @@ class WindowCoordinator(QObject):
 
     # State ke tampilan
 
+    # Mengikuti jendela target
+
+    def _return_to_guide(self) -> None:
+        """Klik bola Kaelo: kembali ke jendela yang dipandu, compact tampil lagi."""
+        target = self._controller.target
+        if target is not None:
+            self._windows.activate(target)
+        self._expand_compact()
+        self.watcher.check()
+
+    def _on_watch(self) -> None:
+        controller = self._controller
+        if self._left or not controller.is_active or self._main.isVisible():
+            return
+        presence, state = self.watcher.presence, self.watcher.state
+        if presence is Presence.UNKNOWN:
+            return
+        if state.problem is Problem.GONE:
+            # Jendela ditutup: kembalikan compact supaya alasannya terbaca.
+            self._expand_compact()
+            if controller.pause():
+                self._compact.show_notice(NO_HIGHLIGHT[Problem.GONE])
+            return
+        if presence is Presence.ELSEWHERE:
+            self._overlay.set_suppressed(True)
+            self._collapse_compact()
+            return
+        self._expand_compact()
+        # Di Kaelo sendiri, highlight hanya tampil jika jendela target tidak tertutup.
+        covered = presence is Presence.KAELO and state.problem is Problem.COVERED
+        self._overlay.set_suppressed(covered)
+        if controller.state is State.WAITING_FOR_USER and self._overlay.has_highlight:
+            self._place_highlight(state)
+
+    def _collapse_compact(self) -> None:
+        if self._collapsed or not self._compact.isVisible():
+            return
+        self._collapsed = True
+        frame = self._compact.frameGeometry()
+        self._compact.hide()
+        self.bubble.show_near(frame, self._compact.screen().availableGeometry())
+
+    def _expand_compact(self) -> None:
+        if not self._collapsed:
+            return
+        self._collapsed = False
+        self.bubble.hide()
+        self._compact.show_passive()
+
     def _on_state_changed(self, state: State) -> None:
         if state is not State.WAITING_FOR_USER:
             self._overlay.clear_highlight()
         if state is State.STOPPED:
             self.worker.cancel()  # jawaban yang terlambat tidak boleh tampil
+            self._capture_token += 1  # gambar yang masih ditunda tidak jadi diambil
+            self.watcher.stop()
+            self._overlay.set_suppressed(False)
+            self._collapsed = False
+            self.bubble.hide()
         if self._left:
             return
         controller = self._controller
@@ -317,6 +411,8 @@ class WindowCoordinator(QObject):
         self._show_highlight()
 
     def _show_compact(self) -> None:
+        if self._collapsed:
+            return  # pengguna sedang di aplikasi lain: bola Kaelo yang tampil
         if not self._compact_prepared:
             self._compact_prepared = True
             self._compact.show_at_right_edge(self._main.screen())
@@ -339,6 +435,14 @@ class WindowCoordinator(QObject):
             self._controller.pause()
             self._compact.show_notice(NO_HIGHLIGHT.get(state.problem, HIGHLIGHT_FAILED))
             return
+        self._place_highlight(state)
+
+    def _place_highlight(self, state: WindowState) -> None:
+        """Kotak langkah di posisi jendela sekarang. Dipanggil lagi setiap jendela bergeser."""
+        step = self._controller.step
+        if step is None or step.guidance.target is None or state.rect.isEmpty():
+            return
+        box = step.guidance.target
         physical = bbox_to_physical(box.bbox, state.rect)
         rect = physical_to_logical(physical, state.screen_origin, state.scale)
         label = highlight_label(step.number, step.total, box.label, self._demo)

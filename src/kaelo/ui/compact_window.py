@@ -380,6 +380,13 @@ class CompactWindow(QWidget):
         self.keep_on_screen()
         self._take_focus()
 
+    def show_passive(self) -> None:
+        """Tampil lagi tanpa merebut fokus dari aplikasi yang sedang dipakai pengguna."""
+        self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, True)
+        self.showNormal()
+        self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, False)
+        self.keep_on_screen()
+
     def keep_on_screen(self) -> None:
         """Kecilkan dan geser seperlunya supaya jendela utuh di layarnya sendiri."""
         self.fit_into(self.screen().availableGeometry(), self._frame_size())

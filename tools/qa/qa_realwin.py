@@ -498,6 +498,9 @@ def run() -> int:
 
     # Uji alur jendela tidak bergantung pada OBS. Capture asli diuji di qa_capture.py.
     Win32Windows.find_targets = lambda self: [TargetWindow(1, 1, "OBS uji")]
+    # Target palsu tidak punya jendela, jadi pelacak CP6 dianggap selalu di Kaelo. Perilaku
+    # pindah aplikasi diuji dengan jendela sungguhan di qa_tracking.py.
+    Win32Windows.foreground_process_id = lambda self: os.getpid()
     Win32Windows.inspect = lambda self, target: WindowState(
         None, fake_window_rect(), QPoint(0, 0), QGuiApplication.primaryScreen().devicePixelRatio()
     )
@@ -507,7 +510,7 @@ def run() -> int:
 
     def wrapped(app):
         owned, leave = original(app)
-        coordinator, overlay, compact, main, controller, session = owned
+        coordinator, _bubble, overlay, compact, main, controller, session = owned
         driver = Driver(app, (coordinator, overlay, compact, main, controller, session))
         holder["driver"] = driver
         steps = driver.steps()

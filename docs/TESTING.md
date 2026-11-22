@@ -8,6 +8,7 @@ Tiga lapis uji. Jalankan dari folder project dengan `.venv` aktif.
 | Matriks resolusi dan skala | `python tools/qa/run_matrix.py debug/matrix` | Tidak | Perubahan layout atau ukuran |
 | Jendela asli | `$env:PYTHONPATH = "src"; python tools/qa/qa_realwin.py debug/realwin 10` | Ya, merebut fokus dan kursor sekitar 75 detik | Perubahan window, fokus, atau overlay. Hanya saat PC tidak dipakai |
 | Capture asli | `$env:PYTHONPATH = "src"; python tools/qa/qa_capture.py debug/capture` | Ya, sekitar 20 detik, tanpa menggerakkan kursor | Perubahan `screen/`. Tambahkan `--obs` saat OBS terbuka |
+| Pelacakan jendela | `$env:PYTHONPATH = "src"; python tools/qa/qa_tracking.py debug/tracking` | Ya, sekitar 20 detik, klik `SendInput` | Perubahan pelacak, overlay, atau bola Kaelo |
 | Gemini sungguhan | `$env:PYTHONPATH = "src"; python tools/qa/qa_gemini.py --yes --process obs64.exe --steps 3` | Tidak | Perubahan prompt atau provider. **Memakai kuota**, hanya dengan izin pemilik |
 
 Hasil matriks dan jendela asli (PNG dan JSON) masuk `debug/`, yang tidak ikut Git. Screenshot hanya hasil render widget Kaelo, bukan tangkapan layar.
@@ -20,6 +21,17 @@ Hasil matriks dan jendela asli (PNG dan JSON) masuk `debug/`, yang tidak ikut Gi
 - **Capture asli** tanpa `--obs` memakai jendela berwarna polos di proses lain sebagai pengganti OBS. Dengan `--obs`, isi gambar OBS tidak disimpan: yang diperiksa hanya ukuran, bukan hitam, dan tidak ada piksel highlight Kaelo.
 - `qa_realwin.py` dan matriks mengganti daftar jendela dengan OBS palsu, supaya alur jendela tidak bergantung pada OBS yang terbuka.
 - Screen reader, logoff Windows, monitor kedua, dan setting skala atau High Contrast Windows yang sebenarnya hanya bisa dicek manual.
+
+## Hasil CP6 (22 November 2026)
+
+| Pemeriksaan | Hasil |
+|---|---|
+| `python -m pytest` | PASS, 1067 test |
+| `qa_tracking.py` | PASS, 15 dari 15 |
+| `qa_realwin.py`, 3 siklus | PASS, 91 dari 91 |
+| `run_matrix.py` | PASS, 306 dari 306 |
+
+`qa_realwin.py` dan matriks memakai target palsu tanpa jendela, jadi pelacak dianggap selalu di Kaelo. Perilaku pindah aplikasi diuji dengan jendela sungguhan di `qa_tracking.py`.
 
 ## Hasil CP5 (22 November 2026)
 

@@ -148,3 +148,13 @@
 - **Paket gratis:** Kaelo tidak bisa memeriksa paket API. `GEMINI_PAID` di `.env` dinyatakan pemilik, default false. Selama false, dialog izin memperingatkan bahwa Google boleh memakai gambar untuk melatih AI dan petugasnya bisa melihatnya.
 - **Mock:** tetap ada untuk test dan bila key kosong, dengan alasan tertulis di Pengaturan. Test dan alat uji jendela selalu memaksa mock, apa pun isi `.env`.
 - **Chat:** belum memakai AI. Saat Gemini aktif, chat mengarahkan ke panduan di layar.
+
+## D-016: Mode otomatis dan pelacakan jendela
+
+- **Tanggal:** 22 November 2026
+- **Dasar:** uji Gemini pertama oleh pemilik (mute dan deafen di Discord) dan persetujuan "Setuju semua" atas prioritas P0 sampai P3.
+- **Menggantikan:** FR-03 "izin per sesi" dan PRD §11.1 setelah CP6.5 selesai: izin diminta sekali saat Kaelo pertama dibuka. Sampai CP6.5, dialog izin per sesi tetap ada.
+- **Pengaman izin sekali (CP6.5):** Kaelo hanya melihat aplikasi yang disebut, tidak pernah seluruh layar. Tanda "Kaelo melihat ..." selalu terlihat. Ada daftar aplikasi yang tidak pernah dilihat (pengelola password, bank). Izin bisa dicabut di Pengaturan.
+- **Aplikasi belum terbuka:** Kaelo memintamu membukanya. Kaelo tidak membuka aplikasi sendiri.
+- **CP6 (sudah dibuat):** Kaelo membawa jendela target ke depan sebelum melihatnya. TargetWatcher memeriksa jendela itu sekitar 7 kali per detik selama sesi, tanpa gambar dan tanpa AI. Highlight ikut bergeser, tersembunyi saat pengguna di aplikasi lain, dan compact mengecil menjadi bola Kaelo. Klik bola untuk kembali. Highlight menjadi elips bercahaya yang melingkari tombol.
+- **Batas Windows:** Kaelo hanya boleh memindah fokus tepat setelah pengguna memakai Kaelo. Jika Windows menolak, gambar yang tertutup ditolak dengan pesan seperti sebelumnya.

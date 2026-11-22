@@ -39,7 +39,7 @@ python -m pytest
 python -m pip check
 ```
 
-Hasil yang benar: `1047 passed` dan `No broken requirements found.`
+Hasil yang benar: `1067 passed` dan `No broken requirements found.`
 
 Uji jendela asli dan matriks resolusi dijelaskan di [docs/TESTING.md](docs/TESTING.md).
 
@@ -67,6 +67,8 @@ Khusus pengguna 18 tahun ke atas ([aturan Gemini API](https://aistudio.google.co
 3. Isi `KAELO_PROVIDER=gemini` dan `GEMINI_API_KEY=` dengan key-mu. Jangan tempel key di chat atau commit.
 4. Isi `GEMINI_PAID=true` hanya jika billing aktif. Selama false, dialog izin memperingatkan bahwa paket gratis boleh dipakai Google untuk melatih AI.
 5. Jalankan Kaelo. Header menulis "AI: Gemini (...)". Kalau key kosong, Kaelo memakai demo dan alasannya tertulis di Pengaturan.
+
+Kaelo membawa jendela pilihanmu ke depan dan melingkari tombolnya. Kalau kamu pindah ke aplikasi lain, lingkarannya hilang dan Kaelo mengecil menjadi bola kecil. Klik bolanya untuk kembali. Lingkaran ikut bergeser saat jendelanya dipindah.
 
 Dengan Gemini, compact punya **Sudah kuklik** (Kaelo melihat lagi dan memberi langkah berikutnya) dan **Periksa lagi**. Setiap tekan sekitar Rp25 pada paket berbayar, maksimal 20 permintaan per sesi sebelum Kaelo bertanya.
 

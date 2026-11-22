@@ -198,9 +198,8 @@ def test_covered_window_is_not_sent(qapp: QApplication, kaelo: Kaelo) -> None:
     kaelo.screen.windows.problem = Problem.COVERED
 
     start(qapp, kaelo, guide("Klik."))
-    settle(qapp)
+    wait_for(qapp, kaelo, State.ERROR)
 
-    assert kaelo.controller.state is State.ERROR
     assert kaelo.ai.requests == []
     assert "jendela lain di atasnya" in kaelo.compact.status_label.text()
     assert kaelo.compact.next_button.text() == "Coba lagi"

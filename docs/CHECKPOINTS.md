@@ -13,7 +13,8 @@ Status: `PASS`, `PARTIAL`, `BLOCKED`, atau `NOT STARTED`.
 | CP3 | Target window & screenshot | PARTIAL: implementasi dan uji otomatis selesai, menunggu cek manual | D-013 disetujui |
 | CP4 | Kaelo umum, compact baru, demo langkah | PARTIAL: implementasi dan uji otomatis selesai, menunggu cek manual | D-014 dan arah A disetujui |
 | CP5 | Gemini Vision provider | PARTIAL: implementasi dan uji selesai, menunggu cek manual dan klik fisik CP2-R | D-015 disetujui |
-| CP6 | Grounding & koordinat | NOT STARTED | - |
+| CP6 | Pelacakan jendela & cincin (P0) | PARTIAL: implementasi dan uji selesai, menunggu cek manual | D-016 disetujui |
+| CP6.5 | Mode otomatis: izin sekali, chat langsung memandu (P1) | NOT STARTED | D-016 disetujui |
 | CP7 | Adaptive loop | NOT STARTED | - |
 | CP8 | Verification & recovery | NOT STARTED | - |
 | CP9 | Privacy, reliability, QA | NOT STARTED | - |
@@ -22,6 +23,46 @@ Status: `PASS`, `PARTIAL`, `BLOCKED`, atau `NOT STARTED`.
 ## CP2-R: posisi terakhir (22 November 2026)
 
 Baca `docs/CP2-R.md` dan `docs/TESTING.md` sebelum bekerja. CP2 dan R.2 sampai R.6 sudah dibangun dan diuji otomatis, termasuk di jendela asli. Sisanya cek manual pemilik di bawah. Harness **belum ada**. State panduan mock ada di `tutor/controller.py`, percakapan di `tutor/session.py`. Klik fisik menembus overlay belum dikonfirmasi pemilik: wajib PASS sebelum CP5 (PRD CP2: critical). CP3 dimulai lebih dulu atas persetujuan pemilik (D-013).
+
+## CP6: Pelacakan jendela dan cincin (22 November 2026)
+
+Bagian P0 dari peta setelah uji Gemini pertama. Keputusan ada di D-016. Mengukur ketepatan kotak Gemini dipindah ke P3.
+
+### Bukti validasi
+
+| Pemeriksaan | Hasil |
+|---|---|
+| `python -m pytest` | PASS, 1067 test |
+| Pelacak: presence, abaikan pindah sekilas, jendela diperkecil atau ditutup, geser | PASS, 17 test |
+| Jendela asli dengan klik `SendInput` (`qa_tracking.py`) | PASS, 15 dari 15 |
+| Kaelo membawa target ke depan saat mulai | PASS |
+| Pindah ke aplikasi lain: highlight hilang, compact jadi bola, panduan tetap jalan | PASS |
+| Klik bola: target ke depan, compact dan highlight kembali | PASS |
+| Geser jendela 150x90 px fisik: highlight ikut 100x60 px logis | PASS |
+| Minimize lalu restore, dan target ditutup | PASS |
+| Alur lama (`qa_realwin.py`) dan matriks resolusi | PASS, 91 dari 91 dan 306 dari 306 |
+| Visual QA cincin di latar gelap dan terang, bola Kaelo | PASS, diperiksa mata |
+| Discord dan Spotify asli oleh pemilik | NOT TESTED |
+| Monitor kedua | NOT TESTED |
+
+### Bug yang diperbaiki (dari uji pemilik)
+
+- Highlight tertinggal di atas Spotify setelah pindah aplikasi.
+- "Harus diulang": gambar pertama ditolak karena Discord tertutup jendela lain. Kaelo sekarang membawanya ke depan dulu.
+
+### Isu diketahui
+
+- Setelah jendela di-resize, kotak dihitung ulang secara proporsional. Tata letak aplikasi bisa berubah tidak proporsional, jadi tekan Periksa lagi bila meleset.
+- Bola Kaelo tidak ada di Alt+Tab. Pengguna keyboard kembali lewat Alt+Tab ke aplikasi target, dan compact muncul sendiri.
+- Pertanyaan lanjutan dan izin sekali belum ada (CP6.5).
+
+### Cek manual pemilik
+
+1. Jalankan Kaelo dengan Gemini, tanya cara mute di Discord, lalu mulai panduan.
+2. Discord harus langsung ke depan tanpa error "tertutup".
+3. Pindah ke Spotify: cincin hilang, Kaelo menjadi bola kecil di kanan.
+4. Klik bola: Discord kembali ke depan dan cincin muncul lagi.
+5. Geser jendela Discord: cincin ikut.
 
 ## CP5: Gemini Vision provider (22 November 2026)
 

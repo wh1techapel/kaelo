@@ -15,7 +15,7 @@ from kaelo.tutor.demo_replies import DemoResponder
 from kaelo.tutor.session import ConversationSession
 from kaelo.ui.compact_window import CompactWindow
 from kaelo.ui.overlay_demo import demo_rect, enable_overlay_demo
-from kaelo.ui.overlay_window import RING_PADDING, OverlayWindow, layout_highlight
+from kaelo.ui.overlay_window import OverlayWindow, ellipse_box, layout_highlight, ring_rect
 from kaelo.ui.theme import EMBER, apply_theme
 
 SCREEN = QRect(0, 0, 1280, 720)
@@ -95,8 +95,20 @@ def test_window_is_only_as_big_as_the_highlight() -> None:
     layout = layout_highlight(target, SCREEN, None)
 
     assert layout is not None
-    padded = target.adjusted(-RING_PADDING, -RING_PADDING, RING_PADDING, RING_PADDING)
-    assert layout.window == padded
+    assert layout.window == ring_rect(target)
+    assert layout.window.width() < target.width() * 2
+
+
+@pytest.mark.parametrize(
+    "target", [QRect(500, 300, 120, 40), QRect(500, 300, 30, 30), QRect(400, 300, 600, 24)]
+)
+def test_ellipse_contains_every_corner_of_the_target(target: QRect) -> None:
+    box = ellipse_box(target)
+    center = box.center()
+    a, b = box.width() / 2, box.height() / 2
+    for corner in (target.topLeft(), target.topRight(), target.bottomLeft(), target.bottomRight()):
+        dx, dy = corner.x() - center.x(), corner.y() - center.y()
+        assert (dx / a) ** 2 + (dy / b) ** 2 < 0.8  # di dalam, dengan jarak
 
 
 def test_label_is_dropped_when_it_would_cover_the_target() -> None:
@@ -189,7 +201,11 @@ def test_target_stays_fully_transparent(qapp: QApplication, overlay: OverlayWind
     for x in range(inside.left(), inside.right() + 1):
         for y in range(inside.top(), inside.bottom() + 1):
             assert image.pixelColor(int(x * ratio), int(y * ratio)).alpha() == 0, (x, y)
-    ring_alphas = [image.pixelColor(x, y).alpha() for x in range(16) for y in range(16)]
+    ring_alphas = [
+        image.pixelColor(x, y).alpha()
+        for x in range(0, image.width(), 2)
+        for y in range(0, image.height(), 2)
+    ]
     assert max(ring_alphas) == 255
 
 
@@ -199,7 +215,7 @@ def test_long_label_is_shortened(qapp: QApplication, overlay: OverlayWindow) -> 
     assert overlay.show_highlight(target, "Klik\n" + "x" * 5000)
 
     assert overlay.width() <= 400
-    assert overlay.height() <= target.height() + 80
+    assert overlay.height() <= ring_rect(target).height() + 40
 
 
 # Panel
@@ -313,5 +329,5 @@ def test_demo_area_avoids_the_default_panel_position(area: QRect) -> None:
 
     assert area.contains(target)
     panel_left = area.x() + area.width() - CompactWindow.DEFAULT_SIZE.width() - 24
-    assert target.right() + RING_PADDING < panel_left
+    assert ring_rect(target).right() < panel_left
     assert target.topLeft() != QPoint(area.x(), area.y())

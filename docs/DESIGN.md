@@ -80,6 +80,12 @@ Sejak CP4 compact adalah mini beranda (arah A, dipilih pemilik). Menggantikan de
 - Mode AI (CP5): tombol menjadi **Sudah kuklik** (`PRIMARY`) dan **Periksa lagi**. Kembali disembunyikan karena AI tidak bisa memutar balik aplikasi. Saat menunggu, Kaelo berpikir dan tombol nonaktif. Langkah pertama tanpa tombol. Error memakai role `error` dengan satu tombol pemulihan. Penghitung permintaan tampil di bawah status.
 - Teks privasi berubah sesuai mode. Mode AI tidak boleh menulis "tidak dikirim".
 
+## Highlight dan bola Kaelo (CP6)
+
+- Highlight adalah elips oranye yang melingkari target, dengan garis luar brown untuk aplikasi terang dan pendar tiga lapis yang hanya mengarah ke luar. Target sangat besar memakai bingkai sudut 12.
+- Label berbentuk pil oranye, teks deep brown, berisi nomor langkah dan nama target.
+- Saat pengguna di aplikasi lain, compact diganti bola Kaelo 44 px dengan pendar tipis di pojok kanan atas posisi compact. Bola tidak merebut fokus dan tidak ada di taskbar.
+
 ## Izin dan panduan terjeda
 
 ![Render dialog izin](design/consent-dialog.png)

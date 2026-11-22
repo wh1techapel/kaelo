@@ -137,7 +137,7 @@ def _open_kaelo(app: "QApplication") -> tuple[list["QObject"], Callable[[], None
         main_window.set_ai(provider.label, paid=settings.gemini_paid)
     main_window.show_centered()
     # Yang mendengarkan dihancurkan sebelum yang didengarkan.
-    owned = [coordinator, overlay, compact, main_window, controller, session]
+    owned = [coordinator, coordinator.bubble, overlay, compact, main_window, controller, session]
     return owned, coordinator.shutdown
 
 

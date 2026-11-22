@@ -69,6 +69,10 @@ class WindowSystem(Protocol):
 
     def inspect(self, target: TargetWindow) -> WindowState: ...
 
+    def foreground_process_id(self) -> int: ...
+
+    def activate(self, target: TargetWindow) -> bool: ...
+
 
 # Win32
 
@@ -92,6 +96,9 @@ _user32.IsWindow.argtypes = (wintypes.HWND,)
 _user32.IsWindowVisible.argtypes = (wintypes.HWND,)
 _user32.IsIconic.argtypes = (wintypes.HWND,)
 _user32.GetWindowRect.argtypes = (wintypes.HWND, ctypes.POINTER(wintypes.RECT))
+_user32.GetForegroundWindow.restype = wintypes.HWND
+_user32.SetForegroundWindow.argtypes = (wintypes.HWND,)
+_user32.ShowWindow.argtypes = (wintypes.HWND, ctypes.c_int)
 _user32.MonitorFromRect.argtypes = (ctypes.POINTER(wintypes.RECT), wintypes.DWORD)
 _user32.MonitorFromRect.restype = wintypes.HMONITOR
 _user32.GetMonitorInfoW.argtypes = (wintypes.HMONITOR, ctypes.c_void_p)
@@ -126,6 +133,7 @@ _DWMWA_EXTENDED_FRAME_BOUNDS = 9
 _DWMWA_CLOAKED = 14
 _PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
 _MONITOR_DEFAULTTONULL = 0
+_SW_RESTORE = 9
 _MDT_EFFECTIVE_DPI = 0
 
 
@@ -204,6 +212,23 @@ class Win32Windows:
         covering = self._count_covering(handle, target.process_id, rect)
         problem = Problem.COVERED if covering else None
         return WindowState(problem, rect, bounds.topLeft(), scale, covering)
+
+    def foreground_process_id(self) -> int:
+        """Proses pemilik jendela yang sedang dipakai pengguna. 0 jika tidak ada."""
+        handle = _user32.GetForegroundWindow()
+        return _process_id(handle) if handle else 0
+
+    def activate(self, target: TargetWindow) -> bool:
+        """Bawa jendela target ke depan, seperti pengguna mengkliknya di taskbar.
+
+        Windows hanya mengizinkan ini saat Kaelo sedang dipakai, yaitu tepat setelah
+        pengguna menekan tombol Kaelo. Kaelo tidak mengklik apa pun di jendela itu.
+        """
+        if self.inspect(target).problem is Problem.GONE:
+            return False
+        if _user32.IsIconic(target.handle):
+            _user32.ShowWindow(target.handle, _SW_RESTORE)
+        return bool(_user32.SetForegroundWindow(target.handle))
 
     def _is_app_window(self, handle: int) -> bool:
         """Jendela utama yang muncul di taskbar, bukan menu, tooltip, atau dialog anak."""
