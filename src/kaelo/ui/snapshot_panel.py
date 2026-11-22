@@ -16,13 +16,13 @@ from PySide6.QtGui import (
 from PySide6.QtWidgets import QCheckBox, QSizePolicy, QVBoxLayout, QWidget
 
 from kaelo.screen.capture import Snapshot
-from kaelo.ui.theme import ControlHeight, Space
+from kaelo.ui.theme import ButtonVariant, ControlHeight, Space
 from kaelo.ui.widgets import TextLabel, create_button
 
 CAPTURE = "Ambil contoh layar"
 CAPTURE_AGAIN = "Ambil ulang"
-CAPTURE_HELP = "Ambil gambar jendela OBS sekarang. Gambarnya hanya ada di komputer ini."
-PREVIEW_NAME = "Contoh layar OBS"
+CAPTURE_HELP = "Ambil gambar jendela pilihanmu sekarang. Gambarnya hanya ada di komputer ini."
+PREVIEW_NAME = "Contoh layar"
 LOCAL_ONLY = "Hanya di komputer ini, tidak disimpan."
 SEND_TO_AI = "Izinkan gambar ini dikirim ke AI"
 SEND_UNAVAILABLE = "Belum bisa dipilih. AI belum tersambung, jadi gambar tidak dikirim."
@@ -100,7 +100,7 @@ class SnapshotPanel(QWidget):
         column.setContentsMargins(0, Space.S, 0, 0)
         column.setSpacing(Space.XS)
 
-        self.capture_button = create_button(CAPTURE)
+        self.capture_button = create_button(CAPTURE, ButtonVariant.GHOST)
         self.capture_button.setAccessibleDescription(CAPTURE_HELP)
         self.capture_button.clicked.connect(self.capture_requested)
         self.problem = TextLabel("", "error")
@@ -116,7 +116,7 @@ class SnapshotPanel(QWidget):
         self.send_note = TextLabel(SEND_UNAVAILABLE, "caption")
         self._extras = (self.preview, self.details, self.send_to_ai, self.send_note)
 
-        column.addWidget(self.capture_button)
+        column.addWidget(self.capture_button, alignment=Qt.AlignmentFlag.AlignLeft)
         column.addWidget(self.problem)
         column.addWidget(self.preview)
         column.addWidget(self.details)

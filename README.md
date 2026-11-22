@@ -2,7 +2,7 @@
 
 AI Visual Tutor untuk Windows. Kaelo menyorot tombol yang perlu diklik, dan pengguna tetap melakukan klik sendiri.
 
-> **Status: Experimental, CP3 (target window & screenshot).** Chat demo, simulasi panduan Main → Compact → Main, dan contoh layar OBS lokal sudah ada. Panduan nyata dan AI belum tersedia.
+> **Status: Experimental, CP4.** Kaelo bisa memandu di jendela aplikasi apa pun dengan 6 langkah demo, compact window bergaya beranda, dan contoh layar lokal. AI belum tersambung, jadi langkahnya masih contoh.
 
 ## Dokumen
 
@@ -39,7 +39,7 @@ python -m pytest
 python -m pip check
 ```
 
-Hasil yang benar: `891 passed` dan `No broken requirements found.`
+Hasil yang benar: `963 passed` dan `No broken requirements found.`
 
 Uji jendela asli dan matriks resolusi dijelaskan di [docs/TESTING.md](docs/TESTING.md).
 
@@ -60,16 +60,17 @@ Animasi bola berhenti sendiri saat Kaelo tidak aktif, dan bisa dimatikan di Peng
 
 ### Simulasi panduan
 
-Buka OBS Studio dulu. Klik **Pandu aku di layar**, pilih jendela OBS, centang izin, lalu **Mulai panduan**. Di dalam percakapan tombolnya ada di kanan atas. Kalau OBS baru dibuka setelah dialog muncul, klik **Muat ulang**.
+Tulis dulu apa yang membuatmu bingung, lalu klik **Pandu aku di layar**. Pilih jendela aplikasi yang ingin dibantu, centang izin, lalu **Mulai panduan**. Kalau aplikasinya baru dibuka setelah dialog muncul, klik **Muat ulang**.
 
 | Aksi di compact window | Hasil |
 |---|---|
+| **Lanjut**, **Kembali**, **Ulangi** | Pindah langkah. Ulangi mulai lagi dari langkah 1 tanpa izin ulang |
 | **Jeda**, Esc, atau minimize | Kotak DEMO hilang |
 | **Perbesar** | Panduan terjeda dan jendela utama kembali. Lanjutkan lewat **Kembali ke panduan** |
 | **Ambil contoh layar** | Preview jendela OBS, hanya di memori. Ditolak bila OBS diperkecil, di luar layar, atau tertutup jendela lain |
-| **Akhiri panduan** atau X | Jendela utama kembali, izin sesi hangus, dan gambar dibuang |
+| **Selesai** setelah langkah 6, **Akhiri**, atau X | Jendela utama kembali dengan ringkasan, izin sesi hangus, dan gambar dibuang |
 
-X pada jendela utama menutup Kaelo. Panduan masih berhenti di langkah 1 dari 6, dan kotak DEMO bukan posisi tombol asli.
+X pada jendela utama menutup Kaelo. Langkahnya contoh menambahkan webcam di OBS, dan kotak DEMO hanya perkiraan letak, bukan hasil membaca layar.
 
 ### Menguji klik tembus (DEBUG)
 

@@ -1,15 +1,19 @@
-"""Compact window: langkah sekarang, mini-chat, dan kontrol sesi di tepi layar.
+"""Compact window: mini beranda di tepi layar selama panduan (CP4, arah A).
+
+Seperti beranda, Kaelo terbit di bawah dan mengintip di atas kotak tanya. Langkah ditulis
+langsung di atas langit, tanpa kartu. Satu-satunya tombol terang adalah aksi berikutnya.
 
 Window ini tidak memutuskan state sesi. Ia meminta lewat signal, lalu pemiliknya
-memanggil `set_step` dan `set_paused` (lihat window_coordinator.py).
+memanggil `set_step`, `set_paused`, dan `show_completed` (lihat window_coordinator.py).
 
-Tombol X sama dengan Akhiri panduan. `end_requested` dikirim sebelum window hilang,
-supaya window tujuan bisa ditampilkan dulu.
+Tombol X sama dengan Akhiri. `end_requested` dikirim sebelum window hilang, supaya window
+tujuan bisa ditampilkan dulu.
 """
 
 from itertools import pairwise
+from math import ceil
 
-from PySide6.QtCore import QEvent, QMargins, QPoint, QRect, QSize, Qt, Signal
+from PySide6.QtCore import QEvent, QMargins, QObject, QPoint, QRect, QSize, Qt, Signal
 from PySide6.QtGui import (
     QAccessible,
     QAccessibleAnnouncementEvent,
@@ -22,29 +26,23 @@ from PySide6.QtGui import (
     QShortcut,
     QShowEvent,
 )
-from PySide6.QtWidgets import (
-    QFrame,
-    QHBoxLayout,
-    QProgressBar,
-    QPushButton,
-    QVBoxLayout,
-    QWidget,
-)
+from PySide6.QtWidgets import QHBoxLayout, QPushButton, QVBoxLayout, QWidget
 
+from kaelo.screen.capture import Snapshot
 from kaelo.tutor.demo_replies import STEP_QUESTION_REPLY, DemoResponder
 from kaelo.tutor.session import Conversation, ConversationSession, Message, Role
-from kaelo.screen.capture import Snapshot
 from kaelo.ui.composer import Composer
 from kaelo.ui.conversation_view import SIMULATED_NAME, ConversationView
+from kaelo.ui.main_layout import MESSAGE_CLEARANCE
+from kaelo.ui.orb_motion import Mood
+from kaelo.ui.orb_painter import OrbShape
+from kaelo.ui.orb_view import OrbView
 from kaelo.ui.snapshot_panel import SnapshotPanel
-from kaelo.ui.theme import ButtonVariant, ControlHeight, Space
+from kaelo.ui.theme import ButtonVariant, Space
 from kaelo.ui.title_bar import style_title_bar
 from kaelo.ui.widgets import (
-    Divider,
-    OrbAvatar,
     ShieldMark,
-    StatusBadge,
-    StepPanel,
+    StepDots,
     TextLabel,
     create_app_icon,
     create_button,
@@ -52,11 +50,13 @@ from kaelo.ui.widgets import (
 )
 
 SCREEN_MARGIN = Space.L
-# Di bawah tinggi ini avatar dan jarak dikorbankan supaya instruksi punya ruang baca.
+# Di bawah tinggi ini judul mengecil dan Kaelo lebih rendah, supaya instruksi tetap terbaca.
 DENSE_HEIGHT = 440
-PROGRESS_HEIGHT = 5
 # Di layar sangat pendek area baca yang mengalah, bukan tombol dan status privasi.
 SMALLEST_READING_HEIGHT = Space.L
+FACE = 40
+FACE_DENSE = 0  # layar pendek: ruang baca lebih penting, Kaelo tinggal pendar di bawah
+ORB_RADIUS_RATIO = 1.25  # radius dibagi lebar: lengkung landai seperti beranda
 
 # Tanpa Maximize: jendela topmost selayar akan menutup aplikasi yang sedang dipandu.
 WINDOW_FLAGS = (
@@ -70,15 +70,24 @@ WINDOW_FLAGS = (
 )
 
 NOT_STARTED = "Belum mulai"
-WAITING = "Menunggu klik"
-PAUSED = "Terjeda"
 NO_STEP = "Belum ada langkah"
 NO_STEP_DETAIL = "Kaelo akan menunjukkan satu langkah setiap kali. Kamu yang klik."
-NO_PROGRESS = "Panduan belum dimulai"
+WAITING = "Kaelo menunggu kamu klik di jendela pilihanmu."
+PAUSED = "Terjeda. Kotak oranye disembunyikan."
+DEMO_NOTE = "DEMO: langkah contoh, AI belum tersambung."
+COMPLETED = "Demo selesai"
+COMPLETED_DETAIL = (
+    "Kaelo belum memeriksa hasilnya karena AI belum tersambung. "
+    "Lihat sendiri apakah tujuanmu sudah tercapai."
+)
 PAUSE_HELP = "Sembunyikan highlight. Bisa juga dengan Esc."
 RESUME_HELP = "Lanjutkan dari langkah ini."
+NEXT_HELP = "Pindah ke langkah berikutnya setelah kamu klik."
+LAST_HELP = "Tandai demo selesai."
+FINISH_HELP = "Tutup panduan dan kembali ke jendela utama."
+END_HELP = "Hapus highlight dan tutup panduan. Percakapan tidak dihapus."
 EXPAND_UNAVAILABLE = "Perbesar belum tersedia di mode DEBUG."
-ASK_PLACEHOLDER = "Tanya singkat..."
+ASK_PLACEHOLDER = "Tanya Kaelo soal langkah ini..."
 # Satu baris pada lebar minimum 300, supaya area baca layar pendek tidak berkurang.
 PRIVACY = "Layar diambil saat diminta, tidak dikirim."
 
@@ -140,6 +149,9 @@ class CompactWindow(QWidget):
     end_requested = Signal()
     demo_requested = Signal()
     capture_requested = Signal()
+    next_requested = Signal()
+    back_requested = Signal()
+    restart_requested = Signal()
 
     def __init__(self, session: ConversationSession, responder: DemoResponder) -> None:
         super().__init__(None, WINDOW_FLAGS)
@@ -148,6 +160,9 @@ class CompactWindow(QWidget):
         self._dense: bool | None = None
         self._has_step = False
         self._paused = False
+        self._completed = False
+        self._number = 0
+        self._total = 0
         self.demo_button: QPushButton | None = None
 
         self.setWindowTitle("Kaelo")
@@ -155,20 +170,27 @@ class CompactWindow(QWidget):
         self.setMinimumSize(self.MINIMUM_SIZE)
         self.setMaximumWidth(self.MAXIMUM_WIDTH)
 
+        # Kaelo dilukis di belakang semua isi, seperti beranda.
+        self.orb = OrbView(self)
+        self.orb.set_only_bottom(True)
+
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setContentsMargins(0, 0, 0, Space.S)
         layout.setSpacing(0)
         # Urutan ini juga urutan Tab. Hanya langkah dan mini-chat yang ikut scroll.
         layout.addWidget(self._build_header())
-        layout.addWidget(Divider())
+        layout.addWidget(self._build_progress())
         self.conversation = ConversationView(lead=self._build_lead())
         self.conversation.setAccessibleName("Langkah sekarang dan percakapan singkat")
         self.conversation.setMinimumHeight(SMALLEST_READING_HEIGHT)
         layout.addWidget(self.conversation, stretch=1)
+        self._face_space = QWidget()  # wajah Kaelo, tidak boleh ditutup teks
+        layout.addWidget(self._face_space)
         self.composer = Composer(short=True, placeholder=ASK_PLACEHOLDER)
-        layout.addWidget(self.composer)
-        layout.addWidget(Divider())
-        layout.addWidget(self._build_controls())
+        self._composer_row = QHBoxLayout()
+        self._composer_row.addWidget(self.composer)
+        layout.addLayout(self._composer_row)
+        layout.addLayout(self._build_privacy())
 
         self._connect()
         self._refresh_state()
@@ -184,16 +206,20 @@ class CompactWindow(QWidget):
     def set_step(self, number: int, total: int, instruction: str, detail: str = "") -> None:
         total = max(1, total)
         number = min(max(1, number), total)
+        changed = (number, total) != (self._number, self._total) or self._completed
         self._has_step = True
-        self.progress_label.setText(f"Langkah {number} dari {total} (simulasi)")
-        self.progress.setRange(0, total)
-        self.progress.setValue(number)
+        self._completed = False
+        self._number, self._total = number, total
+        self.progress_label.setText(f"Langkah {number} dari {total}")
+        self.progress.set_step(number, total)
         self.progress.show()
         self.step_title.setText(instruction)
         self.step_detail.setText(detail)
         self.step_detail.setVisible(bool(detail))
         self._refresh_state()
         self.conversation.scroll_to_top()
+        if changed and number > 1:
+            self.orb.set_mood(Mood.HAPPY)  # lompatan kecil: langkah sebelumnya beres
         self._announce(f"{self.progress_label.text()}: {instruction}")
 
     def set_paused(self, paused: bool) -> None:
@@ -201,7 +227,27 @@ class CompactWindow(QWidget):
             return
         self._paused = paused
         self._refresh_state()
-        self._announce(self.status_badge.accessibleName())
+        self._announce(self.status_label.text())
+
+    def show_notice(self, text: str) -> None:
+        """Pesan sementara di bawah langkah, sampai keadaan berikutnya berubah."""
+        self.status_label.setText(text)
+        self.status_label.show()
+        self._announce(text)
+
+    def show_completed(self) -> None:
+        self._completed = True
+        self._paused = False
+        self.progress_label.setText(COMPLETED)
+        self.progress.set_step(self._total, self._total)
+        self.step_title.setText(COMPLETED)
+        self.step_detail.setText(COMPLETED_DETAIL)
+        self.step_detail.show()
+        self._refresh_state()
+        self.conversation.scroll_to_top()
+        self.orb.set_mood(Mood.HAPPY)
+        self._announce(f"{COMPLETED}. {COMPLETED_DETAIL}")
+        self.next_button.setFocus()
 
     def set_capture_available(self, available: bool) -> None:
         """Hanya saat ada jendela target yang diizinkan. Mode DEBUG tidak punya target."""
@@ -220,6 +266,8 @@ class CompactWindow(QWidget):
             return
         self.expand_button.setEnabled(False)
         self.expand_button.setAccessibleDescription(EXPAND_UNAVAILABLE)
+        # DEBUG tidak punya controller langkah, jadi navigasi disembunyikan.
+        self._nav.hide()
         self.demo_button = create_button("DEBUG: tampilkan highlight contoh")
         self.demo_button.clicked.connect(self.demo_requested)
         self._lead_column.addSpacing(Space.S)
@@ -232,8 +280,8 @@ class CompactWindow(QWidget):
             self.composer.edit,
             self.composer.send_button,
             self.pause_button,
-            self.end_button,
             self.expand_button,
+            self.end_button,
         )
         for first, second in pairwise(order):
             QWidget.setTabOrder(first, second)
@@ -286,89 +334,100 @@ class CompactWindow(QWidget):
     def _build_header(self) -> QWidget:
         self.header = DragHeader()
         self._header_layout = QHBoxLayout(self.header)
-        self._header_layout.setSpacing(Space.S)
+        self._header_layout.setSpacing(Space.XS)
 
-        self._avatar = OrbAvatar()
-        self.status_badge = StatusBadge(NOT_STARTED)
+        self.pause_button = create_button("Jeda", ButtonVariant.GHOST)
         self.expand_button = create_button("Perbesar", ButtonVariant.GHOST)
-        self.expand_button.setCursor(Qt.CursorShape.ArrowCursor)
         self.expand_button.setAccessibleDescription("Buka percakapan penuh di jendela utama.")
+        self.end_button = create_button("Akhiri", ButtonVariant.GHOST)
+        self.end_button.setAccessibleName("Akhiri panduan")
+        self.end_button.setAccessibleDescription(END_HELP)
+        for button in (self.pause_button, self.expand_button, self.end_button):
+            button.setCursor(Qt.CursorShape.ArrowCursor)
 
-        self._header_layout.addWidget(self._avatar)
-        # Tanpa alignment, badge ikut setinggi tombol dan bentuk pill-nya rusak.
-        self._header_layout.addWidget(self.status_badge, alignment=Qt.AlignmentFlag.AlignVCenter)
+        self._header_layout.addWidget(self.pause_button)
         self._header_layout.addStretch()
         self._header_layout.addWidget(self.expand_button)
+        self._header_layout.addWidget(self.end_button)
         return self.header
+
+    def _build_progress(self) -> QWidget:
+        row = QWidget()
+        self._progress_layout = QHBoxLayout(row)
+        self._progress_layout.setSpacing(Space.S)
+        self.progress_label = TextLabel(NOT_STARTED, "eyebrow", wrap=False)
+        self.progress = StepDots()
+        self.progress.hide()
+        self._progress_layout.addWidget(self.progress_label)
+        self._progress_layout.addWidget(self.progress, alignment=Qt.AlignmentFlag.AlignVCenter)
+        self._progress_layout.addStretch()
+        return row
 
     def _build_lead(self) -> QWidget:
         lead = QWidget()
         column = QVBoxLayout(lead)
-        column.setContentsMargins(0, 0, 0, 0)
+        column.setContentsMargins(Space.XS, 0, 0, 0)
         column.setSpacing(Space.XS)
         self._lead_column = column
 
-        self.progress_label = TextLabel(NO_PROGRESS, "eyebrow")
-        self.progress = QProgressBar()
-        self.progress.setTextVisible(False)
-        self.progress.setFixedHeight(PROGRESS_HEIGHT)
-        self.progress.setAccessibleName("Progres simulasi")
-        self.progress.hide()
-
-        self.step_panel = StepPanel()
-        panel = QVBoxLayout(self.step_panel)
-        self._step_layout = panel
-        panel.setSpacing(Space.XS)
-        self.step_title = TextLabel(NO_STEP, "step")
+        self.step_title = TextLabel(NO_STEP, "guide")
         self.step_detail = TextLabel(NO_STEP_DETAIL, "muted")
-        panel.addWidget(self.step_title)
-        panel.addWidget(self.step_detail)
+
+        self._nav = QWidget()
+        nav = QHBoxLayout(self._nav)
+        nav.setContentsMargins(0, Space.S, 0, 0)
+        nav.setSpacing(Space.XS)
+        self.back_button = create_button("Kembali", ButtonVariant.GHOST)
+        self.restart_button = create_button("Ulangi", ButtonVariant.GHOST)
+        self.restart_button.setAccessibleDescription("Mulai lagi dari langkah 1.")
+        self.next_button = create_button("Lanjut", ButtonVariant.PRIMARY)
+        nav.addWidget(self.back_button)
+        nav.addWidget(self.restart_button)
+        nav.addStretch()
+        nav.addWidget(self.next_button)
+        self._nav.hide()
+
+        self.status_label = TextLabel(NO_STEP_DETAIL, "caption")
+        self.status_label.hide()
 
         self.snapshot = SnapshotPanel()
         self.snapshot.capture_requested.connect(self.capture_requested)
         self.snapshot.hide()
 
-        column.addWidget(self.progress_label)
-        column.addWidget(self.progress)
-        column.addWidget(self.step_panel)
+        column.addWidget(self.step_title)
+        column.addWidget(self.step_detail)
+        column.addWidget(self._nav)
+        column.addWidget(self.status_label)
         column.addWidget(self.snapshot)
         return lead
 
-    def _build_controls(self) -> QFrame:
-        controls = QFrame()
-        controls.setObjectName("controls")
-        self._controls_layout = QVBoxLayout(controls)
-
-        self.pause_button = create_button("Jeda")
-        self.end_button = create_button("Akhiri panduan", ButtonVariant.STRONG)
-        self.end_button.setAccessibleDescription(
-            "Hapus highlight dan tutup panduan. Percakapan tidak dihapus."
-        )
-        actions = QHBoxLayout()
-        actions.setSpacing(Space.S)
-        actions.addWidget(self.pause_button, stretch=1)
-        actions.addWidget(self.end_button, stretch=1)
-
-        self.privacy_status = TextLabel(PRIVACY, "privacy")
-        privacy = QHBoxLayout()
-        privacy.setSpacing(Space.S)
-        privacy.addWidget(ShieldMark(), alignment=Qt.AlignmentFlag.AlignTop)
-        privacy.addWidget(self.privacy_status, stretch=1)
-
-        self._controls_layout.addLayout(actions)
-        self._controls_layout.addLayout(privacy)
-        return controls
+    def _build_privacy(self) -> QHBoxLayout:
+        self.privacy_status = TextLabel(PRIVACY, "privacy", wrap=False)
+        row = QHBoxLayout()
+        row.setContentsMargins(Space.L, Space.XS, Space.L, 0)
+        row.setSpacing(Space.S)
+        row.addStretch()
+        row.addWidget(ShieldMark(), alignment=Qt.AlignmentFlag.AlignVCenter)
+        row.addWidget(self.privacy_status)
+        row.addStretch()
+        return row
 
     def _connect(self) -> None:
         self.composer.submitted.connect(self._send)
         self.pause_button.clicked.connect(self._request_pause_or_resume)
         self.expand_button.clicked.connect(self.expand_requested)
-        # Satu jalur keluar dengan tombol X, lewat closeEvent.
+        # Satu jalur keluar dengan tombol X, lewat closeEvent. Selesai juga lewat sini.
         self.end_button.clicked.connect(self.close)
+        self.next_button.clicked.connect(self._next_or_finish)
+        self.back_button.clicked.connect(self.back_requested)
+        self.restart_button.clicked.connect(self.restart_requested)
 
         self.session.current_changed.connect(self._show_last_exchange)
         self.session.message_added.connect(self._on_message_added)
         self.responder.busy_changed.connect(self.composer.set_busy)
+        self.responder.busy_changed.connect(self._on_busy)
+        # Wajah Kaelo mengikuti composer, yang bisa pindah setelah layout selesai.
+        self.composer.installEventFilter(self)
 
         # Hanya berlaku saat window fokus. Kaelo tidak memakai hook keyboard global.
         escape = QShortcut(QKeySequence(Qt.Key.Key_Escape), self)
@@ -392,19 +451,46 @@ class CompactWindow(QWidget):
         else:
             self.pause_requested.emit()
 
-    def _refresh_state(self) -> None:
-        paused = self._has_step and self._paused
-        if not self._has_step:
-            status, help_text = NOT_STARTED, NO_STEP
-        elif paused:
-            status, help_text = PAUSED, RESUME_HELP
+    def _next_or_finish(self) -> None:
+        if self._completed:
+            self.close()
         else:
-            status, help_text = WAITING, PAUSE_HELP
-        self.status_badge.setText(status)
+            self.next_requested.emit()
+
+    def _refresh_state(self) -> None:
+        stepping = self._has_step and not self._completed
+        paused = stepping and self._paused
+        last = stepping and self._number >= self._total
+
         self.pause_button.setText("Lanjutkan" if paused else "Jeda")
-        set_variant(self.pause_button, ButtonVariant.PRIMARY if paused else ButtonVariant.SECONDARY)
-        self.pause_button.setEnabled(self._has_step)
-        self.pause_button.setAccessibleDescription(help_text)
+        self.pause_button.setEnabled(stepping)
+        self.pause_button.setAccessibleDescription(RESUME_HELP if paused else PAUSE_HELP)
+        # Satu PRIMARY per layar: saat terjeda, Lanjutkan yang paling penting.
+        set_variant(self.pause_button, ButtonVariant.PRIMARY if paused else ButtonVariant.GHOST)
+        set_variant(self.next_button, ButtonVariant.SECONDARY if paused else ButtonVariant.PRIMARY)
+
+        if self._completed:
+            self.next_button.setText("Selesai")
+            self.next_button.setAccessibleDescription(FINISH_HELP)
+        else:
+            self.next_button.setText("Selesai" if last else "Lanjut")
+            self.next_button.setAccessibleDescription(LAST_HELP if last else NEXT_HELP)
+        self.back_button.setEnabled(self._completed or self._number > 1)
+        self.back_button.setAccessibleDescription(
+            "Kembali ke langkah sebelumnya." if self.back_button.isEnabled() else "Ini langkah pertama."
+        )
+        self._nav.setVisible(self._has_step and self.demo_button is None)
+
+        if self._completed:
+            status = DEMO_NOTE
+        elif paused:
+            status = f"{PAUSED} {DEMO_NOTE}"
+        elif stepping:
+            status = f"{WAITING} {DEMO_NOTE}"
+        else:
+            status = ""
+        self.status_label.setText(status)
+        self.status_label.setVisible(bool(status))
 
     def _show_last_exchange(self) -> None:
         conversation = self.session.current
@@ -420,6 +506,9 @@ class CompactWindow(QWidget):
         self.conversation.add_message(message)
         if message.role is Role.KAELO:
             self._announce(f"{SIMULATED_NAME}: {message.text}")
+
+    def _on_busy(self, busy: bool) -> None:
+        self.orb.set_mood(Mood.THINKING if busy else Mood.HAPPY)
 
     def _announce(self, text: str) -> None:
         if self.isVisible():
@@ -448,29 +537,48 @@ class CompactWindow(QWidget):
         if self.isVisible() and not self.isMinimized():
             self.keep_on_screen()
 
+    def _face(self) -> int:
+        return FACE_DENSE if self._dense else FACE
+
+    def _arrange_orb(self, *_: object) -> None:
+        """Wajah Kaelo di atas composer, teks berhenti sebelum halonya terlalu terang."""
+        radius = max(self.width() * ORB_RADIUS_RATIO, 1.0)
+        face = self._face()
+        self._face_space.setFixedHeight(face + ceil(radius * MESSAGE_CLEARANCE))
+        self.orb.setGeometry(self.rect())
+        self.orb.lower()
+        composer_top = self.composer.mapTo(self, QPoint(0, 0)).y()
+        top = composer_top - face
+        self.orb.set_shape(OrbShape(self.width() / 2, top, radius, face + Space.S), immediate=True)
+
     def _set_dense(self, dense: bool) -> None:
         if dense == self._dense:
             return
         self._dense = dense
-        vertical = Space.XS if dense else Space.S
-        header = 0 if dense else Space.S
-        self._header_layout.setContentsMargins(Space.L, header, Space.S, header)
-        step = Space.S if dense else Space.M
-        self._step_layout.setContentsMargins(Space.L, step, Space.L, step)
-        self._avatar.setVisible(not dense)
-        self._controls_layout.setContentsMargins(Space.L, vertical, Space.L, vertical)
-        self._controls_layout.setSpacing(vertical)
-        height = ControlHeight.CHIP_DENSE if dense else ControlHeight.NORMAL
-        for button in (self.expand_button, self.pause_button, self.end_button):
-            button.setMinimumHeight(height)
+        edge = Space.XS if dense else Space.S
+        self._header_layout.setContentsMargins(Space.S, edge, Space.S, 0)
+        self._progress_layout.setContentsMargins(Space.L + Space.XS, edge, Space.L, edge)
+        self._composer_row.setContentsMargins(Space.S, 0, Space.S, 0)
+        self.step_title.setProperty("role", "step" if dense else "guide")
+        self.step_title.style().unpolish(self.step_title)
+        self.step_title.style().polish(self.step_title)
+        self.step_title.updateGeometry()
+        self._arrange_orb()
+
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:
+        if watched is self.composer and event.type() in (QEvent.Type.Move, QEvent.Type.Resize):
+            self._arrange_orb()
+        return False
 
     def showEvent(self, event: QShowEvent) -> None:
         super().showEvent(event)
         style_title_bar(self)
+        self._arrange_orb()
 
     def resizeEvent(self, event: QResizeEvent) -> None:
         super().resizeEvent(event)
         self._set_dense(event.size().height() < DENSE_HEIGHT)
+        self._arrange_orb()
 
     def changeEvent(self, event: QEvent) -> None:
         super().changeEvent(event)

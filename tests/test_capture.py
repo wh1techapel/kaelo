@@ -92,7 +92,7 @@ def test_log_has_size_but_no_title_or_pixels(
 
     FakeScreen().service().capture(OBS, KAELO)
 
-    assert "1600x900" in caplog.text
+    assert "1080x1050" in caplog.text
     assert OBS.title not in caplog.text
     assert "Profil" not in caplog.text
 

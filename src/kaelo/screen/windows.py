@@ -1,7 +1,7 @@
-"""Daftar dan keadaan jendela target (CP3).
+"""Daftar dan keadaan jendela target (CP3, umum sejak CP4).
 
-Hanya jendela milik proses target (default `obs64.exe`) yang dibaca judulnya. Jendela
-aplikasi lain hanya dilihat posisinya, untuk tahu apakah ada yang menutupi target.
+Pengguna boleh memilih jendela aplikasi apa pun (D-014). Judul jendela hanya dibaca untuk
+ditampilkan di dialog izin, tidak pernah di-log atau dikirim. Jendela Kaelo tidak ikut.
 
 Semua koordinat di sini adalah piksel fisik layar. Qt membuat proses Kaelo
 Per-Monitor DPI Aware V2, jadi Win32 dan MSS memakai satuan yang sama.
@@ -17,8 +17,9 @@ from typing import Protocol
 
 from PySide6.QtCore import QPoint, QRect
 
-TARGET_PROCESSES = ("obs64.exe",)
 BASE_DPI = 96
+# Jendela shell yang selalu ada tapi bukan aplikasi: desktop dan host latar UWP.
+SHELL_CLASSES = frozenset({"Progman", "WorkerW", "Shell_TrayWnd", "Shell_SecondaryTrayWnd"})
 # Taskbar auto-hide tetap menyisakan garis 2 px di tepi layar, yang memotong OBS yang
 # di-maximize. Potongan setipis ini tidak berisi konten yang bisa dibaca.
 EDGE_TOLERANCE = 4
@@ -31,6 +32,7 @@ class TargetWindow:
     handle: int
     process_id: int
     title: str
+    process_name: str = ""
 
 
 class Problem(StrEnum):
@@ -85,6 +87,7 @@ _user32.GetWindowLongW.restype = ctypes.c_long
 _user32.GetWindowThreadProcessId.argtypes = (wintypes.HWND, ctypes.POINTER(wintypes.DWORD))
 _user32.GetWindowTextLengthW.argtypes = (wintypes.HWND,)
 _user32.GetWindowTextW.argtypes = (wintypes.HWND, wintypes.LPWSTR, ctypes.c_int)
+_user32.GetClassNameW.argtypes = (wintypes.HWND, wintypes.LPWSTR, ctypes.c_int)
 _user32.IsWindow.argtypes = (wintypes.HWND,)
 _user32.IsWindowVisible.argtypes = (wintypes.HWND,)
 _user32.IsIconic.argtypes = (wintypes.HWND,)
@@ -140,17 +143,22 @@ def _to_qrect(rect: wintypes.RECT) -> QRect:
 
 
 class Win32Windows:
-    """WindowSystem asli. `own_process` adalah Kaelo, yang tidak dihitung menutupi."""
+    """WindowSystem asli. `own_process` adalah Kaelo, yang tidak ikut daftar dan tidak menutupi.
+
+    `process_names` membatasi daftar ke proses tertentu, dipakai alat uji. None berarti
+    semua aplikasi.
+    """
 
     def __init__(
         self,
-        process_names: Iterable[str] = TARGET_PROCESSES,
+        process_names: Iterable[str] | None = None,
         own_process: int | None = None,
     ) -> None:
-        self._names = {name.lower() for name in process_names}
+        self._names = None if process_names is None else {n.lower() for n in process_names}
         self._own_process = os.getpid() if own_process is None else own_process
 
     def find_targets(self) -> list[TargetWindow]:
+        """Urut dari jendela paling atas, jadi aplikasi yang terakhir dipakai muncul pertama."""
         found: list[TargetWindow] = []
 
         @_ENUM_PROC
@@ -158,12 +166,14 @@ class Win32Windows:
             if not handle or not self._is_app_window(handle):
                 return True
             process_id = _process_id(handle)
-            if _process_name(process_id) not in self._names:
+            if process_id == self._own_process or _class_name(handle) in SHELL_CLASSES:
                 return True
-            # Judul baru dibaca setelah terbukti jendela proses target.
+            name = _process_name(process_id)
+            if not name or (self._names is not None and name not in self._names):
+                return True
             title = _window_text(handle)
             if title:
-                found.append(TargetWindow(int(handle), process_id, title))
+                found.append(TargetWindow(int(handle), process_id, title, name))
             return True
 
         _user32.EnumWindows(visit, 0)
@@ -171,11 +181,11 @@ class Win32Windows:
 
     def inspect(self, target: TargetWindow) -> WindowState:
         handle = target.handle
-        # Handle bisa dipakai ulang Windows untuk jendela lain setelah OBS ditutup.
+        # Handle bisa dipakai ulang Windows untuk jendela lain setelah aplikasinya ditutup.
         if (
             not _user32.IsWindow(handle)
             or _process_id(handle) != target.process_id
-            or _process_name(target.process_id) not in self._names
+            or _process_name(target.process_id) != target.process_name
         ):
             return WindowState(Problem.GONE)
         if _user32.IsIconic(handle):
@@ -250,6 +260,12 @@ def _process_name(process_id: int) -> str:
         return os.path.basename(buffer.value).lower()
     finally:
         _kernel32.CloseHandle(process)
+
+
+def _class_name(handle: int) -> str:
+    buffer = ctypes.create_unicode_buffer(256)
+    _user32.GetClassNameW(handle, buffer, 256)
+    return buffer.value
 
 
 def _window_text(handle: int) -> str:

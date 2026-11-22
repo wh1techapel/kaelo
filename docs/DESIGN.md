@@ -26,6 +26,7 @@ Baca sebelum mengubah UI. Arah visual berasal dari gambar referensi pemilik (22 
 | Home | Terbit di bawah sapaan, wajah di atas composer |
 | Percakapan | Meluncur turun, mengintip di atas composer |
 | Riwayat, Pengaturan | Tenggelam, tersisa pendar |
+| Compact | Terbit di bawah, wajah di atas kotak tanya. Di bawah tinggi 440 hanya pendar |
 
 Aturan gerak:
 
@@ -33,7 +34,7 @@ Aturan gerak:
 - 60 FPS hanya untuk gerak cepat, 20 FPS untuk bernapas.
 - **0 frame** saat jendela tidak aktif, di-minimize, tersembunyi, reduced motion, atau animasi dimatikan.
 - High Contrast: garis warna sistem, tanpa glow dan gerak.
-- Compact window memakai `OrbAvatar` yang diam, jangan membuat wajah baru.
+- Compact window memakai `OrbView` yang sama dengan beranda, bukan wajah baru. Gerak hanya saat compact aktif, jadi 0 CPU saat pengguna bekerja di aplikasi lain.
 
 ## Warna
 
@@ -56,7 +57,7 @@ Aturan gerak:
 
 | Kelompok | Nilai |
 |---|---|
-| `FontSize` | Hero 39 (rapat 24), Display 24, Step 15, Brand 14, Lead 12, Body 10.5, Caption 10 (point) |
+| `FontSize` | Hero 39 (rapat 24), Display 24, Guide 19, Step 15, Brand 14, Lead 12, Body 10.5, Caption 10 (point) |
 | `Space` | 4, 8, 12, 16, 20, 32, 40 |
 | `Radius` | Kontrol 6, langkah 8, kirim 10, badge 11, pesan 12, chip 22 (rapat 16), composer 20 |
 | `ControlHeight` | Normal 36, ikon 40, chip 44 (rapat 32), teks header rapat 28 |
@@ -67,11 +68,15 @@ Mode rapat main window aktif di bawah tinggi 560 atau lebar 760.
 
 ![Render compact window](design/compact-window.png)
 
-- Lebar 340. Urutan: status, langkah dan mini-chat (scroll), input, kontrol sesi, privasi.
-- Hanya langkah dan mini-chat yang scroll. Langkah baru menggulir kembali ke atas.
-- Saat berjalan tidak ada `PRIMARY`. Saat terjeda, Lanjutkan menjadi satu-satunya `PRIMARY`.
-- Di bawah tinggi 440 avatar dan jarak yang dikorbankan, bukan tombol atau status privasi.
-- Tanpa glow selain tepi composer dan tanpa animasi, karena selalu berada di atas OBS.
+Sejak CP4 compact adalah mini beranda (arah A, dipilih pemilik). Menggantikan desain R.4 yang memakai pill status, kartu langkah, dan dua tombol biasa.
+
+- Lebar 340. Urutan: Jeda, Perbesar, Akhiri (header, bisa di-drag), progres, langkah dan mini-chat (scroll), wajah Kaelo, kotak tanya, privasi.
+- Instruksi ditulis langsung di atas langit dengan `FontSize.GUIDE`, tanpa kartu dan tanpa garis pembatas.
+- Progres memakai `StepDots`: titik lewat (olive), titik sekarang lebih panjang (orange), sisanya (border). Nomor langkah juga tertulis.
+- Satu `PRIMARY`: Lanjut saat berjalan, Lanjutkan saat terjeda. Kembali, Ulangi, Jeda, Perbesar, Akhiri memakai `GHOST`.
+- Status di bawah tombol selalu menyebut DEMO selama AI belum tersambung.
+- Teks berhenti sebelum halo Kaelo (`MESSAGE_CLEARANCE`), seperti percakapan di beranda.
+- Di bawah tinggi 440 judul memakai `step` dan wajah Kaelo disembunyikan, bukan tombol atau status privasi.
 
 ## Izin dan panduan terjeda
 

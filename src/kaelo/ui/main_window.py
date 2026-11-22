@@ -60,7 +60,7 @@ BACK_TO_GUIDE = "Kembali ke panduan"
 PRIVACY = "Layar hanya diambil saat kamu minta. Tidak ada data yang dikirim."
 
 LEARN_EXAMPLE = "Bantu tambahkan webcam ke OBS"
-FIX_TEMPLATE = "Aku punya masalah di OBS.\nYang terjadi: \nYang sudah aku coba: "
+FIX_TEMPLATE = "Aku bingung di aplikasi ini.\nYang terjadi: \nYang sudah aku coba: "
 FIX_CURSOR = FIX_TEMPLATE.index("Yang terjadi: ") + len("Yang terjadi: ")
 WORKFLOW_REQUEST = "Lihat alur kerja yang tersedia"
 DRAFT_KEPT = "Teksmu tidak diganti. Kosongkan dulu untuk memakai contoh."

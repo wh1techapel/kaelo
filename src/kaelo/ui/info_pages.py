@@ -19,12 +19,12 @@ PAGE_WIDTH = 640
 
 SETTINGS = (
     ("Provider AI", "Mock (demo). Tidak ada API yang dipanggil."),
-    ("Privasi", "Kaelo tidak mengambil layar dan tidak mengirim data di versi ini."),
+    ("Privasi", "Gambar jendela pilihanmu hanya diambil saat kamu minta dan tidak dikirim."),
     ("Penyimpanan", "Percakapan hanya di memori dan hilang saat Kaelo ditutup."),
     ("Tampilan", "Tema Ember. High Contrast Windows diikuti otomatis."),
     (
         "Batasan",
-        "Eksperimental, hanya untuk skenario webcam di OBS. "
+        "Eksperimental. Langkah panduan masih contoh sampai AI tersambung. "
         "Fitur Gemini nanti khusus developer dan pengguna 18+.",
     ),
 )

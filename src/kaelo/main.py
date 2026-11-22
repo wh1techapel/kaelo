@@ -97,7 +97,7 @@ def _open_kaelo(app: "QApplication") -> tuple[list["QObject"], Callable[[], None
         compact,
         overlay,
         controller,
-        find_targets=windows.find_targets,
+        windows=windows,
         capture=capture,
         leave=app.exit,
     )

@@ -101,6 +101,7 @@ class FontSize:
     HERO = 39
     HERO_DENSE = 24
     DISPLAY = 24
+    GUIDE = 19  # instruksi di compact: besar, tapi muat bersama jawaban di 340x600
     LEAD = 12
     STEP = 15
     BRAND = 14
@@ -228,6 +229,7 @@ QLabel[role="hero"][dense="true"] {{ font-size: {FontSize.HERO_DENSE}pt; }}
 QLabel[role="lead"] {{ font-size: {FontSize.LEAD}pt; }}
 QLabel[role="lead"][dense="true"] {{ font-size: {FontSize.BODY}pt; }}
 QLabel[role="display"] {{ font-size: {FontSize.DISPLAY}pt; font-weight: 600; }}
+QLabel[role="guide"] {{ font-size: {FontSize.GUIDE}pt; font-weight: 600; }}
 QLabel[role="brand"] {{ font-size: {FontSize.BRAND}pt; font-weight: 600; }}
 QLabel[role="step"] {{ font-size: {FontSize.STEP}pt; font-weight: 600; }}
 QLabel[role="field"] {{ font-weight: 600; }}

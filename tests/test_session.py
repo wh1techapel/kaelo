@@ -105,5 +105,5 @@ def test_only_one_reply_at_a_time(session: ConversationSession) -> None:
 
 def test_demo_replies_do_not_pretend_to_be_ai() -> None:
     assert "AI belum terhubung" in NOT_CONNECTED
-    assert "OBS" in NOT_CONNECTED
+    assert "Pandu aku di layar" in NOT_CONNECTED
     assert "tidak membaca layar" in WORKFLOW_OVERVIEW

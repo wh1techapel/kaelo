@@ -17,7 +17,7 @@ from kaelo.ui.compact_window import (
     right_edge_position,
 )
 from kaelo.ui.theme import EMBER, apply_theme, install_theme
-from kaelo.ui.widgets import Divider
+from kaelo.ui.widgets import Divider, StepPanel
 
 FRAME = QSize(2, 32)
 INSTRUCTION = "Klik tombol + di bawah panel Sources."
@@ -170,9 +170,11 @@ def test_building_the_window_flashes_no_other_window(qapp: QApplication) -> None
 
 
 def test_initial_state_is_idle_and_honest(window: CompactWindow) -> None:
-    assert window.status_badge.text() == "Belum mulai"
+    assert window.progress_label.text() == "Belum mulai"
     assert window.step_title.text() == "Belum ada langkah"
     assert not window.progress.isVisible()
+    assert not window.next_button.isVisible()
+    assert not window.status_label.isVisible()
     assert "diambil saat diminta" in window.privacy_status.text()
     assert "tidak dikirim" in window.privacy_status.text()
 
@@ -188,7 +190,7 @@ def test_pause_is_disabled_with_a_reason_until_there_is_a_step(
     assert window.pause_button.isEnabled()
 
 
-def test_step_shows_instruction_and_simulated_progress(
+def test_step_shows_instruction_and_honest_progress(
     qapp: QApplication, window: CompactWindow
 ) -> None:
     window.set_step(2, 6, INSTRUCTION, DETAIL)
@@ -196,24 +198,38 @@ def test_step_shows_instruction_and_simulated_progress(
 
     assert window.step_title.text() == INSTRUCTION
     assert window.step_detail.text() == DETAIL
-    assert window.status_badge.text() == "Menunggu klik"
-    assert "2 dari 6" in window.progress_label.text()
-    assert "simulasi" in window.progress_label.text()
+    assert window.progress_label.text() == "Langkah 2 dari 6"
     assert window.progress.isVisible()
-    assert (window.progress.value(), window.progress.maximum()) == (2, 6)
-    assert window.progress.height() <= 6
+    assert window.progress.accessibleName() == "Langkah 2 dari 6"
+    assert "menunggu kamu klik" in window.status_label.text()
+    assert "DEMO" in window.status_label.text()
+    assert "AI belum tersambung" in window.status_label.text()
 
 
-def test_progress_is_painted(qapp: QApplication, window: CompactWindow) -> None:
+def dot_colors(window: CompactWindow) -> list[str]:
+    image = window.progress.grab().toImage()
+    ratio = image.devicePixelRatio()
+    middle = int(window.progress.height() / 2 * ratio)
+    colors, x = [], 0.0
+    for index in range(1, 7):
+        width = window.progress.CURRENT if index == 3 else window.progress.DOT
+        colors.append(image.pixelColor(int((x + width / 2) * ratio), middle).name())
+        x += width + window.progress.GAP
+    return colors
+
+
+def test_progress_dots_show_done_current_and_remaining(
+    qapp: QApplication, window: CompactWindow
+) -> None:
     window.set_step(3, 6, INSTRUCTION)
     settle(qapp)
-    image = window.progress.grab().toImage()
-    middle = image.height() // 2
 
-    done = image.pixelColor(image.width() // 4, middle)
-    remaining = image.pixelColor(image.width() * 3 // 4, middle)
+    colors = dot_colors(window)
 
-    assert done != remaining
+    assert colors[0] == colors[1]  # sudah lewat
+    assert colors[3] == colors[5]  # belum
+    assert len({colors[0], colors[2], colors[4]}) == 3
+    assert window.palette().window().color().name() not in colors
 
 
 def test_step_without_detail_leaves_no_empty_line(
@@ -225,44 +241,33 @@ def test_step_without_detail_leaves_no_empty_line(
     assert not window.step_detail.isVisible()
 
 
-def test_progress_track_is_visible(qapp: QApplication, window: CompactWindow) -> None:
-    # Ditemukan di QA visual: pada High Contrast sisa progres menghilang.
-    window.set_step(1, 6, INSTRUCTION)
-    settle(qapp)
-    image = window.progress.grab().toImage()
-
-    remaining = {image.pixelColor(image.width() * 3 // 4, y).rgb() for y in range(image.height())}
-
-    assert remaining != {window.palette().window().color().rgb()}
-
-
 def test_instruction_is_plain_text(window: CompactWindow) -> None:
     window.set_step(1, 6, "<b>Klik</b> <img src='file:///rahasia'>")
 
     assert window.step_title.textFormat() == Qt.TextFormat.PlainText
 
 
-def test_current_step_is_framed_as_the_focal_point(
+def test_instruction_is_the_largest_text_without_a_card(
     qapp: QApplication, window: CompactWindow
 ) -> None:
-    panel = window.step_panel
-    assert panel.isAncestorOf(window.step_title)
+    start_step(qapp, window)
 
-    image = panel.grab().toImage()
-    ratio = image.devicePixelRatio()
-    accent = panel.palette().highlight().color()
-    # Sudut bingkai memakai bahasa visual yang sama dengan highlight overlay.
-    distance = min(
-        abs(pixel.red() - accent.red())
-        + abs(pixel.green() - accent.green())
-        + abs(pixel.blue() - accent.blue())
-        for pixel in (
-            image.pixelColor(int(x * ratio), int(y * ratio))
-            for x in range(8, 14)
-            for y in range(4)
-        )
-    )
-    assert distance < 90
+    assert window.step_title.font().pointSizeF() > window.step_detail.font().pointSizeF() * 1.5
+    assert not window.findChildren(StepPanel)
+    assert not window.findChildren(Divider)
+
+
+def test_kaelo_peeks_above_the_input(qapp: QApplication, window: CompactWindow) -> None:
+    start_step(qapp, window)
+    window.resize(window.DEFAULT_SIZE)
+    settle(qapp)
+
+    composer_top = box_in(window.composer, window).top()
+    reading_bottom = box_in(window.conversation, window).bottom()
+    assert window.orb.geometry() == window.rect()
+    assert window.orb._top.value < composer_top
+    # Teks berhenti sebelum wajah dan halo terang Kaelo.
+    assert reading_bottom < window.orb._top.value
 
 
 # Kontrol sesi
@@ -286,18 +291,20 @@ def test_pause_and_resume_are_one_button(qapp: QApplication, window: CompactWind
     events = recorded(window)
 
     window.set_paused(True)
-    assert window.status_badge.text() == "Terjeda"
-    assert window.status_badge.accessibleName() == "Status: Terjeda"
+    assert window.status_label.text().startswith("Terjeda")
     assert window.pause_button.text() == "Lanjutkan"
+    # Satu PRIMARY per layar: saat terjeda Lanjutkan, bukan Lanjut.
     assert window.pause_button.property("variant") == "primary"
+    assert window.next_button.property("variant") == "secondary"
 
     window.pause_button.click()
     assert events == ["resume"]
 
     window.set_paused(False)
-    assert window.status_badge.text() == "Menunggu klik"
+    assert "menunggu kamu klik" in window.status_label.text()
     assert window.pause_button.text() == "Jeda"
-    assert window.pause_button.property("variant") == "secondary"
+    assert window.pause_button.property("variant") == "ghost"
+    assert window.next_button.property("variant") == "primary"
 
 
 def test_resume_is_repainted_as_the_primary_action(qapp: QApplication) -> None:
@@ -322,7 +329,7 @@ def test_a_new_step_keeps_a_pause(qapp: QApplication, window: CompactWindow) -> 
 
     window.set_step(2, 6, INSTRUCTION)
 
-    assert window.status_badge.text() == "Terjeda"
+    assert window.status_label.text().startswith("Terjeda")
 
 
 def test_expand_asks_the_owner(window: CompactWindow) -> None:
@@ -555,24 +562,27 @@ def test_input_is_focused_first(qapp: QApplication, window: CompactWindow) -> No
 def test_every_control_is_reachable_by_tab_in_visual_order(
     qapp: QApplication, window: CompactWindow
 ) -> None:
-    start_step(qapp, window)
+    window.set_step(2, 6, INSTRUCTION, DETAIL)
     window.resize(window.DEFAULT_SIZE)
     window.composer.prefill("Siap dikirim")
-    window.expand_button.setFocus()
+    window.pause_button.setFocus()
     settle(qapp)
 
     order = [qapp.focusWidget()]
-    for _ in range(5):
+    for _ in range(8):
         QTest.keyClick(qapp.focusWidget(), Qt.Key.Key_Tab)
         order.append(qapp.focusWidget())
 
     assert order == [
+        window.pause_button,
         window.expand_button,
+        window.end_button,
+        window.back_button,
+        window.restart_button,
+        window.next_button,
         window.composer.edit,
         window.composer.send_button,
         window.pause_button,
-        window.end_button,
-        window.expand_button,
     ]
 
 
@@ -581,10 +591,10 @@ def test_scrollable_content_can_be_reached_by_keyboard(
 ) -> None:
     window.set_step(1, 6, INSTRUCTION * 4)
     window.resize(window.MINIMUM_SIZE)
-    window.expand_button.setFocus()
+    window.end_button.setFocus()
     settle(qapp)
 
-    QTest.keyClick(window.expand_button, Qt.Key.Key_Tab)
+    QTest.keyClick(window.end_button, Qt.Key.Key_Tab)
 
     assert qapp.focusWidget() is window.conversation
 
@@ -605,7 +615,8 @@ def test_tab_scrolls_the_debug_control_into_view(
     assert shown_in_scroll(window.demo_button, window)
 
 
-def test_controls_have_accessible_names(window: CompactWindow) -> None:
+def test_controls_have_accessible_names(qapp: QApplication, window: CompactWindow) -> None:
+    start_step(qapp, window)
     for control in (
         window.composer.edit,
         window.composer.send_button,
@@ -613,8 +624,10 @@ def test_controls_have_accessible_names(window: CompactWindow) -> None:
         window.progress,
     ):
         assert control.accessibleName()
-    assert window.status_badge.accessibleName() == "Status: Belum mulai"
+    assert window.end_button.accessibleName() == "Akhiri panduan"
     assert window.expand_button.text() == "Perbesar"
+    for button in (window.back_button, window.next_button, window.restart_button):
+        assert button.accessibleDescription()
     assert not window.composer.attach_button.isVisible()
 
 
@@ -678,8 +691,6 @@ def test_layout_fits(
         window.header,
         window.conversation,
         window.composer,
-        window.pause_button,
-        window.end_button,
         window.privacy_status,
     )
     boxes = [box_in(part, window) for part in fixed]
@@ -701,7 +712,7 @@ def test_controls_stay_apart_on_a_tiny_screen(qapp: QApplication, window: Compac
     settle(qapp)
 
     privacy = box_in(window.privacy_status, window)
-    for button in (window.pause_button, window.end_button):
+    for button in (window.pause_button, window.end_button, window.expand_button):
         assert not box_in(button, window).intersects(privacy)
         assert is_inside(button, window)
 
@@ -769,17 +780,6 @@ def test_long_words_in_step_and_question_do_not_overflow(
     assert_no_clipped_labels(window)
 
 
-@pytest.mark.parametrize("height", [286, 600])
-def test_status_keeps_its_pill_shape(
-    qapp: QApplication, window: CompactWindow, height: int
-) -> None:
-    window.resize(340, height)
-    settle(qapp)
-
-    assert window.status_badge.height() <= window.status_badge.sizeHint().height()
-    assert window.status_badge.y() > 0
-
-
 def test_error_stays_out_of_the_rounded_corner(qapp: QApplication, window: CompactWindow) -> None:
     window.composer.prefill("x" * (MAX_MESSAGE_LENGTH + 1))
     settle(qapp)
@@ -788,16 +788,6 @@ def test_error_stays_out_of_the_rounded_corner(qapp: QApplication, window: Compa
     assert window.composer.contentsRect().right() - error.right() >= 12
 
 
-def test_dividers_are_visible(qapp: QApplication, window: CompactWindow) -> None:
-    dividers = window.findChildren(Divider)
-    assert dividers
-    image = window.grab().toImage()
-    ratio = image.devicePixelRatio()
-    for divider in dividers:
-        position = divider.mapTo(window, QPoint(divider.width() // 2, 0))
-        line = image.pixelColor(int(position.x() * ratio), int(position.y() * ratio))
-
-        assert line != window.palette().window().color()
 
 
 # Layar kecil dan posisi (B3)
@@ -930,3 +920,89 @@ def test_show_again_pulls_a_stale_position_back(qapp: QApplication, window: Comp
     settle(qapp)
 
     assert screen.availableGeometry().contains(window.frameGeometry())
+
+
+# Navigasi langkah (CP4)
+
+
+def recorded_steps(window: CompactWindow) -> list[str]:
+    events: list[str] = []
+    window.next_requested.connect(lambda: events.append("next"))
+    window.back_requested.connect(lambda: events.append("back"))
+    window.restart_requested.connect(lambda: events.append("restart"))
+    window.end_requested.connect(lambda: events.append("end"))
+    return events
+
+
+def test_navigation_asks_and_does_not_decide(qapp: QApplication, window: CompactWindow) -> None:
+    window.set_step(2, 6, INSTRUCTION)
+    events = recorded_steps(window)
+
+    window.next_button.click()
+    window.back_button.click()
+    window.restart_button.click()
+
+    assert events == ["next", "back", "restart"]
+    assert window.progress_label.text() == "Langkah 2 dari 6"
+
+
+def test_back_is_disabled_on_the_first_step_with_a_reason(
+    qapp: QApplication, window: CompactWindow
+) -> None:
+    start_step(qapp, window)
+
+    assert not window.back_button.isEnabled()
+    assert window.back_button.accessibleDescription() == "Ini langkah pertama."
+
+
+def test_last_step_says_finish(qapp: QApplication, window: CompactWindow) -> None:
+    window.set_step(6, 6, INSTRUCTION)
+
+    assert window.next_button.text() == "Selesai"
+
+
+def test_completed_view_is_honest_and_finish_ends(
+    qapp: QApplication, window: CompactWindow
+) -> None:
+    window.set_step(6, 6, INSTRUCTION)
+    events = recorded_steps(window)
+
+    window.show_completed()
+    settle(qapp)
+
+    assert window.step_title.text() == "Demo selesai"
+    assert "belum memeriksa" in window.step_detail.text()
+    assert window.back_button.isEnabled()
+    assert not window.pause_button.isEnabled()
+    window.next_button.click()
+    assert events == ["end"]
+
+
+def test_a_step_after_completion_returns_to_stepping(
+    qapp: QApplication, window: CompactWindow
+) -> None:
+    window.set_step(6, 6, INSTRUCTION)
+    window.show_completed()
+
+    window.set_step(6, 6, INSTRUCTION)
+
+    assert window.step_title.text() == INSTRUCTION
+    assert window.next_button.text() == "Selesai"
+    assert window.pause_button.isEnabled()
+
+
+def test_notice_explains_why_the_highlight_is_gone(
+    qapp: QApplication, window: CompactWindow
+) -> None:
+    start_step(qapp, window)
+
+    window.show_notice("Jendela pilihanmu sedang diperkecil.")
+
+    assert window.status_label.text() == "Jendela pilihanmu sedang diperkecil."
+
+
+def test_debug_mode_hides_step_navigation(qapp: QApplication, window: CompactWindow) -> None:
+    window.show_debug_control()
+    start_step(qapp, window)
+
+    assert not window.next_button.isVisible()

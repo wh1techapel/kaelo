@@ -43,11 +43,20 @@ def fake_obs_and_capture():
     from PySide6.QtGui import QColor, QImage
 
     from kaelo.screen.capture import CaptureService, Snapshot
-    from kaelo.screen.windows import TargetWindow, Win32Windows
+    from kaelo.screen.windows import TargetWindow, Win32Windows, WindowState
 
     Win32Windows.find_targets = lambda self: [
         TargetWindow(1, 1, "OBS 32.1.2 - Profil: Untitled - Adegan: Untitled")
     ]
+
+    def inspect(self, target):
+        # Jendela palsu seluas kiri dua pertiga layar, dalam piksel fisik.
+        screen = QApplication.primaryScreen()
+        ratio, area = screen.devicePixelRatio(), screen.availableGeometry()
+        rect = QRect(0, 0, round(area.width() * ratio * 2 / 3), round(area.height() * ratio))
+        return WindowState(None, rect, QPoint(0, 0), ratio)
+
+    Win32Windows.inspect = inspect
 
     def capture(self, target, handles):
         image = QImage(1600, 900, QImage.Format.Format_RGB32)
@@ -59,7 +68,6 @@ def fake_obs_and_capture():
 
 def main():
     import kaelo.main as entry
-    from kaelo.ui.overlay_demo import demo_rect
     from kaelo.ui.theme import apply_theme, install_theme
 
     app = QApplication([])

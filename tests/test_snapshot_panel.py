@@ -80,7 +80,7 @@ def test_send_to_ai_is_visible_but_unavailable(qapp: QApplication, panel: Snapsh
 def test_preview_is_described_for_screen_readers(panel: SnapshotPanel) -> None:
     panel.show_snapshot(snapshot())
 
-    assert panel.preview.accessibleName() == "Contoh layar OBS"
+    assert panel.preview.accessibleName() == "Contoh layar"
     assert "1600 x 900" in panel.preview.accessibleDescription()
 
 

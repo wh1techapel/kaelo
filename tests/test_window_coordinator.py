@@ -12,16 +12,21 @@ from shiboken6 import delete
 from screen_fakes import FakeScreen
 
 from kaelo.screen.windows import Problem
-from kaelo.tutor.controller import DEMO_STEP, GuidanceController, State
+from kaelo.ai.mock_provider import OBS_WEBCAM
+from kaelo.tutor.controller import GuidanceController, State
 from kaelo.tutor.demo_replies import DemoResponder
 from kaelo.tutor.session import ConversationSession
 from kaelo.ui.compact_window import CompactWindow
 from kaelo.ui.main_window import MainWindow
-from kaelo.ui.overlay_demo import demo_rect
-from kaelo.ui.overlay_window import OverlayWindow, layout_highlight
+from kaelo.ui.overlay_window import OverlayWindow
 from kaelo.ui.quick_actions import Action
 from kaelo.ui.theme import EMBER, apply_theme, install_theme
-from kaelo.ui.window_coordinator import HIGHLIGHT_LABEL, WindowCoordinator
+from kaelo.ui.window_coordinator import (
+    HIGHLIGHT_FAILED,
+    NO_HIGHLIGHT,
+    WindowCoordinator,
+    highlight_label,
+)
 
 
 @dataclass
@@ -57,7 +62,7 @@ def kaelo(qapp: QApplication) -> Iterator[Kaelo]:
         compact,
         overlay,
         controller,
-        find_targets=screen.windows.find_targets,
+        windows=screen.windows,
         capture=screen.service(),
         leave=lambda: exits.append(True),
     )
@@ -166,11 +171,11 @@ def test_consent_opens_the_compact_window_with_a_labelled_highlight(
     start(qapp, kaelo)
 
     assert_one_window(kaelo, kaelo.compact)
-    assert kaelo.compact.step_title.text() == DEMO_STEP.instruction
-    assert kaelo.compact.status_badge.text() == "Menunggu klik"
+    assert kaelo.compact.step_title.text() == OBS_WEBCAM[0].instruction
+    assert "menunggu kamu klik" in kaelo.compact.status_label.text()
     assert kaelo.compact.expand_button.isEnabled()
     assert kaelo.overlay.isVisible()
-    assert "DEMO" in kaelo.overlay.label_text
+    assert kaelo.overlay.label_text == highlight_label(1, len(OBS_WEBCAM))
     assert not kaelo.overlay.geometry().intersects(kaelo.compact.frameGeometry())
 
 
@@ -185,27 +190,16 @@ def test_the_first_step_is_announced(
 
     start(qapp, kaelo)
 
-    assert any(DEMO_STEP.instruction in text for text in announced)
+    assert any(OBS_WEBCAM[0].instruction in text for text in announced)
 
 
-@pytest.mark.parametrize(
-    "area",
-    [QRect(0, 0, 1707, 960), QRect(0, 0, 911, 464), QRect(0, 0, 700, 350), QRect(0, 0, 683, 336)],
-)
-def test_the_demo_warning_is_not_covered_by_the_compact_window(
-    qapp: QApplication, area: QRect
-) -> None:
-    original = qapp.font()
-    install_theme(qapp)
-    overlay = OverlayWindow()
-    _, size = overlay._fit_label(HIGHLIGHT_LABEL)
-    layout = layout_highlight(demo_rect(area), area, size)
+def test_highlight_sits_inside_the_chosen_window(qapp: QApplication, kaelo: Kaelo) -> None:
+    start(qapp, kaelo)
 
-    compact_left = area.width() - 16 - CompactWindow.DEFAULT_SIZE.width()
-    assert layout is not None and layout.label is not None
-    assert layout.window.right() < compact_left
-    overlay.deleteLater()
-    qapp.setFont(original)
+    # Jendela palsu 1080x1050 px fisik di (60, 60), skala 1.5.
+    window = QRect(40, 40, 720, 700)
+    assert window.intersects(kaelo.overlay.geometry())
+    assert kaelo.screen.windows.inspected[-1] == kaelo.controller.target
 
 
 # Jeda
@@ -229,7 +223,7 @@ def test_pause_clears_the_highlight_and_stays_compact(
 
     assert kaelo.controller.state is State.PAUSED
     assert not kaelo.overlay.isVisible()
-    assert kaelo.compact.status_badge.text() == "Terjeda"
+    assert kaelo.compact.status_label.text().startswith("Terjeda")
     assert_one_window(kaelo, kaelo.compact)
 
 
@@ -250,7 +244,7 @@ def test_a_screen_change_pauses(qapp: QApplication, kaelo: Kaelo) -> None:
     qapp.primaryScreen().geometryChanged.emit(qapp.primaryScreen().geometry())
 
     assert kaelo.controller.state is State.PAUSED
-    assert kaelo.compact.status_badge.text() == "Terjeda"
+    assert kaelo.compact.status_label.text().startswith("Terjeda")
 
 
 def test_a_rejected_highlight_pauses(
@@ -261,7 +255,6 @@ def test_a_rejected_highlight_pauses(
     start(qapp, kaelo)
 
     assert kaelo.controller.state is State.PAUSED
-    assert kaelo.compact.status_badge.text() == "Terjeda"
     assert_one_window(kaelo, kaelo.compact)
 
 
@@ -434,7 +427,7 @@ def test_next_session_asks_again_and_starts_unpaused(qapp: QApplication, kaelo: 
     kaelo.coordinator.consent.start_button.click()
     settle(qapp)
 
-    assert kaelo.compact.status_badge.text() == "Menunggu klik"
+    assert "menunggu kamu klik" in kaelo.compact.status_label.text()
 
 
 @pytest.mark.parametrize("where", ["main", "consent", "expanded"])
@@ -603,7 +596,7 @@ def test_hundred_switches_never_leave_zero_or_two_windows(
     spy = Spy()
     kaelo.main.installEventFilter(spy)
     kaelo.compact.installEventFilter(spy)
-    children = len(kaelo.main.findChildren(QObject)) + len(kaelo.compact.findChildren(QObject))
+    children = widget_count(kaelo)
     steps = ways_to_switch(qapp, kaelo)
 
     for number in range(100):
@@ -618,8 +611,15 @@ def test_hundred_switches_never_leave_zero_or_two_windows(
     assert min(fewest) == 1
     assert kaelo.exits == []
     settle(qapp)
-    after = len(kaelo.main.findChildren(QObject)) + len(kaelo.compact.findChildren(QObject))
-    assert after <= children + 4  # tidak menumpuk objek tiap perpindahan
+    assert widget_count(kaelo) <= children + 4  # tidak menumpuk objek tiap perpindahan
+
+
+def widget_count(kaelo: Kaelo) -> int:
+    """Objek window di luar daftar pesan, yang memang bertambah oleh ringkasan tiap sesi."""
+    messages = set(kaelo.main.conversation.findChildren(QObject))
+    messages |= set(kaelo.compact.conversation.findChildren(QObject))
+    everything = kaelo.main.findChildren(QObject) + kaelo.compact.findChildren(QObject)
+    return sum(1 for item in everything if item not in messages)
 
 
 # Contoh layar (CP3)
@@ -648,7 +648,7 @@ def test_capture_shows_a_local_preview(qapp: QApplication, kaelo: Kaelo) -> None
 
     panel = kaelo.compact.snapshot
     assert panel.preview.isVisible() and panel.preview.has_image
-    assert "1600 x 900 px" in panel.details.text()
+    assert "1080 x 1050 px" in panel.details.text()
     assert "skala 150%" in panel.details.text()
     assert "komputer ini" in panel.details.text()
     assert not panel.send_to_ai.isEnabled()
@@ -678,7 +678,7 @@ def test_covered_obs_is_explained_and_old_preview_dropped(
 
     panel = kaelo.compact.snapshot
     assert panel.problem.isVisible()
-    assert "jendela lain di atas OBS" in panel.problem.text()
+    assert "jendela lain di atasnya" in panel.problem.text()
     assert not panel.preview.isVisible()
     assert not panel.preview.has_image
 
@@ -722,3 +722,150 @@ def test_without_obs_guidance_cannot_start(qapp: QApplication, kaelo: Kaelo) -> 
     assert kaelo.controller.state is State.CONSENT_REQUIRED
     assert kaelo.coordinator.consent.target_error.isVisible()
     assert kaelo.main.isVisible() and not kaelo.compact.isVisible()
+
+
+
+# Langkah demo (CP4)
+
+
+def test_next_moves_the_step_and_the_highlight(qapp: QApplication, kaelo: Kaelo) -> None:
+    start(qapp, kaelo)
+    first = kaelo.overlay.geometry()
+
+    kaelo.compact.next_button.click()
+    settle(qapp)
+
+    assert kaelo.controller.step.number == 2
+    assert kaelo.compact.step_title.text() == OBS_WEBCAM[1].instruction
+    assert kaelo.compact.progress_label.text() == "Langkah 2 dari 6"
+    assert kaelo.overlay.isVisible()
+    assert kaelo.overlay.geometry() != first
+    assert kaelo.overlay.label_text == highlight_label(2, 6)
+
+
+def test_back_and_restart(qapp: QApplication, kaelo: Kaelo) -> None:
+    start(qapp, kaelo)
+    assert not kaelo.compact.back_button.isEnabled()
+    for _ in range(3):
+        kaelo.compact.next_button.click()
+
+    kaelo.compact.back_button.click()
+    assert kaelo.controller.step.number == 3
+    kaelo.compact.restart_button.click()
+    settle(qapp)
+
+    assert kaelo.controller.step.number == 1
+    assert kaelo.compact.step_title.text() == OBS_WEBCAM[0].instruction
+    assert kaelo.coordinator.consent.isHidden()  # Ulangi tidak minta izin lagi
+
+
+def test_next_from_pause_continues_with_a_highlight(qapp: QApplication, kaelo: Kaelo) -> None:
+    start(qapp, kaelo)
+    kaelo.compact.pause_button.click()
+
+    kaelo.compact.next_button.click()
+    settle(qapp)
+
+    assert kaelo.controller.state is State.WAITING_FOR_USER
+    assert kaelo.overlay.isVisible()
+
+
+def finish_steps(qapp: QApplication, kaelo: Kaelo) -> None:
+    start(qapp, kaelo)
+    for _ in OBS_WEBCAM:
+        kaelo.compact.next_button.click()
+    settle(qapp)
+
+
+def test_last_step_completes_honestly(qapp: QApplication, kaelo: Kaelo) -> None:
+    start(qapp, kaelo)
+    for _ in range(len(OBS_WEBCAM) - 1):
+        kaelo.compact.next_button.click()
+    assert kaelo.compact.next_button.text() == "Selesai"
+
+    kaelo.compact.next_button.click()
+    settle(qapp)
+
+    assert kaelo.controller.state is State.COMPLETED
+    assert not kaelo.overlay.isVisible()
+    assert kaelo.compact.step_title.text() == "Demo selesai"
+    assert "belum memeriksa" in kaelo.compact.step_detail.text()
+    assert_one_window(kaelo, kaelo.compact)
+
+
+def test_finish_returns_to_main_with_a_summary(qapp: QApplication, kaelo: Kaelo) -> None:
+    finish_steps(qapp, kaelo)
+
+    kaelo.compact.next_button.click()  # Selesai
+    settle(qapp)
+
+    assert kaelo.controller.state is State.STOPPED
+    assert_one_window(kaelo, kaelo.main)
+    last = kaelo.session.current.messages[-1].text
+    assert "selesai, 6 dari 6 langkah" in last
+    assert "belum memeriksa" in last
+
+
+def test_ending_midway_says_where_it_stopped(qapp: QApplication, kaelo: Kaelo) -> None:
+    start(qapp, kaelo)
+    kaelo.compact.next_button.click()
+    kaelo.compact.next_button.click()
+
+    kaelo.compact.end_button.click()
+    settle(qapp)
+
+    assert kaelo.session.current.messages[-1].text == "Demo panduan berhenti di langkah 3 dari 6."
+
+
+def test_expand_after_completion_and_back(qapp: QApplication, kaelo: Kaelo) -> None:
+    finish_steps(qapp, kaelo)
+
+    kaelo.compact.expand_button.click()
+    settle(qapp)
+    assert_one_window(kaelo, kaelo.main)
+    kaelo.main.guide_button.click()
+    settle(qapp)
+
+    assert_one_window(kaelo, kaelo.compact)
+    assert kaelo.controller.state is State.COMPLETED
+
+
+def test_goal_is_taken_from_the_latest_message(qapp: QApplication, kaelo: Kaelo) -> None:
+    kaelo.session.send("Cara ganti wallpaper di Settings")
+
+    kaelo.main.guide_button.click()
+    settle(qapp)
+
+    assert kaelo.coordinator.consent.goal.text() == "Cara ganti wallpaper di Settings"
+    assert kaelo.controller.goal == "Cara ganti wallpaper di Settings"
+
+
+@pytest.mark.parametrize("problem", [Problem.MINIMIZED, Problem.HIDDEN, Problem.GONE])
+def test_hidden_target_pauses_with_a_reason(
+    qapp: QApplication, kaelo: Kaelo, problem: Problem
+) -> None:
+    kaelo.screen.windows.problem = problem
+
+    start(qapp, kaelo)
+
+    assert kaelo.controller.state is State.PAUSED
+    assert not kaelo.overlay.isVisible()
+    assert kaelo.compact.status_label.text() == NO_HIGHLIGHT[problem]
+
+
+def test_covered_target_still_gets_a_highlight(qapp: QApplication, kaelo: Kaelo) -> None:
+    # Highlight boleh menutupi jendela lain. Hanya capture yang menolak.
+    kaelo.screen.windows.problem = None
+    start(qapp, kaelo)
+
+    assert kaelo.overlay.isVisible()
+
+
+def test_a_rejected_highlight_explains_itself(
+    qapp: QApplication, kaelo: Kaelo, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(kaelo.overlay, "show_highlight", lambda *args: False)
+
+    start(qapp, kaelo)
+
+    assert kaelo.compact.status_label.text() == HIGHLIGHT_FAILED

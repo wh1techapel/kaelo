@@ -30,13 +30,13 @@ LOOKS = {
 }
 UNAVAILABLE = {
     Action.DOCUMENT: "Dokumen di luar cakupan versi ini.",
-    Action.EXPLAIN: "Penjelasan layar menunggu fitur berbagi jendela dan AI.",
+    Action.EXPLAIN: "Penjelasan layar menunggu AI tersambung.",
 }
 UNAVAILABLE_NOTE = (
     "Panduan layar masih demo. Penjelasan layar dan lampiran belum tersedia. "
     "Dokumen di luar cakupan versi ini."
 )
-GUIDE_HELP = "Demo dengan izin per sesi. Hanya jendela OBS yang bisa diambil gambarnya."
+GUIDE_HELP = "Demo dengan izin per sesi. Kamu pilih jendela aplikasi yang ingin dibantu."
 
 
 def balanced_rows(widths: list[int], available: int, gap: int) -> list[list[int]]:

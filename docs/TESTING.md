@@ -20,6 +20,17 @@ Hasil matriks dan jendela asli (PNG dan JSON) masuk `debug/`, yang tidak ikut Gi
 - `qa_realwin.py` dan matriks mengganti daftar jendela dengan OBS palsu, supaya alur jendela tidak bergantung pada OBS yang terbuka.
 - Screen reader, logoff Windows, monitor kedua, dan setting skala atau High Contrast Windows yang sebenarnya hanya bisa dicek manual.
 
+## Hasil CP4 (22 November 2026)
+
+| Pemeriksaan | Hasil |
+|---|---|
+| `python -m pytest` | PASS, 963 test |
+| `qa_realwin.py`, 3 siklus, termasuk langkah demo | PASS, 91 dari 91 |
+| `qa_capture.py` | PASS, 21 dari 21 |
+| `run_matrix.py` | PASS, 306 dari 306 |
+
+`qa_realwin.py` sekarang memakai jendela target palsu di kiri layar untuk menghitung letak kotak langkah, dan memeriksa Lanjut, Kembali, Ulangi, Selesai, serta ringkasan di percakapan.
+
 ## Hasil CP2-R.6 (22 November 2026)
 
 Windows 11, 2560x1440, skala 150%, satu monitor.

@@ -3,7 +3,8 @@
 Aturan lifecycle (docs/CP2-R.md):
 
 - Tepat satu dari main dan compact terlihat. Tujuan ditampilkan dulu, baru asal di-hide.
-- Highlight hanya ada saat WAITING_FOR_USER, yang selalu berarti compact.
+- Highlight hanya ada saat WAITING_FOR_USER, yang selalu berarti compact. Letaknya di
+  dalam jendela pilihan pengguna, dari kotak langkah (CP4: perkiraan berlabel DEMO).
 - X pada compact berarti Akhiri panduan. X pada main berarti keluar.
 - Qt tidak keluar sendiri. Hanya `shutdown` yang mengakhiri aplikasi.
 - Gambar OBS hanya diambil atas permintaan pengguna selama sesi berizin, dan dibuang
@@ -16,25 +17,24 @@ from PySide6.QtCore import QObject, Qt
 from PySide6.QtWidgets import QApplication
 
 from kaelo.screen.capture import CaptureFailure, CaptureService
-from kaelo.screen.windows import TargetWindow
-from kaelo.tutor.controller import GuidanceController, State
+from kaelo.screen.coordinates import bbox_to_physical, physical_to_logical
+from kaelo.screen.windows import Problem, WindowSystem
+from kaelo.tutor.controller import GuidanceController, State, Summary
 from kaelo.ui.compact_window import CompactWindow
 from kaelo.ui.consent_dialog import ConsentDialog
 from kaelo.ui.main_window import MainWindow
-from kaelo.ui.overlay_demo import demo_rect
 from kaelo.ui.overlay_window import OverlayWindow
 
-# Pendek, supaya di layar 683 px tidak tertutup compact window.
-HIGHLIGHT_LABEL = "DEMO: bukan tombol asli"
-
 CAPTURE_PROBLEMS = {
-    CaptureFailure.GONE: "Jendela OBS sudah ditutup. Akhiri panduan, buka OBS, lalu mulai lagi.",
-    CaptureFailure.MINIMIZED: "OBS sedang diperkecil. Buka lagi jendelanya, lalu coba lagi.",
-    CaptureFailure.HIDDEN: "Jendela OBS tidak terlihat, mungkin di desktop lain. Tampilkan dulu.",
-    CaptureFailure.OFF_SCREEN: "Sebagian OBS di luar layar. Geser OBS supaya terlihat utuh.",
+    CaptureFailure.GONE: (
+        "Jendela pilihanmu sudah ditutup. Akhiri panduan, buka lagi aplikasinya, lalu mulai lagi."
+    ),
+    CaptureFailure.MINIMIZED: "Jendela pilihanmu sedang diperkecil. Buka lagi, lalu coba lagi.",
+    CaptureFailure.HIDDEN: "Jendela pilihanmu tidak terlihat, mungkin di desktop lain.",
+    CaptureFailure.OFF_SCREEN: "Sebagian jendela di luar layar. Geser supaya terlihat utuh.",
     CaptureFailure.COVERED: (
-        "Ada jendela lain di atas OBS, jadi gambarnya tidak diambil. Klik OBS supaya di depan, "
-        "lalu coba lagi."
+        "Ada jendela lain di atasnya, jadi gambarnya tidak diambil. Klik jendela pilihanmu "
+        "supaya di depan, lalu coba lagi."
     ),
     CaptureFailure.NO_SESSION: "Mulai panduan dulu untuk mengambil contoh layar.",
     CaptureFailure.CANNOT_EXCLUDE: (
@@ -42,6 +42,28 @@ CAPTURE_PROBLEMS = {
     ),
     CaptureFailure.FAILED: "Gambar gagal diambil. Coba lagi sebentar lagi.",
 }
+
+# Highlight boleh di atas jendela yang tertutup sebagian, tapi tidak tanpa posisi.
+NO_HIGHLIGHT = {
+    Problem.GONE: CAPTURE_PROBLEMS[CaptureFailure.GONE],
+    Problem.MINIMIZED: "Jendela pilihanmu sedang diperkecil. Buka lagi, lalu klik Lanjutkan.",
+    Problem.HIDDEN: "Jendela pilihanmu tidak terlihat. Tampilkan dulu, lalu klik Lanjutkan.",
+}
+HIGHLIGHT_FAILED = "Kotak tidak bisa ditampilkan di posisi ini. Geser jendelanya, lalu Lanjutkan."
+
+
+def highlight_label(number: int, total: int) -> str:
+    # Pendek, supaya di layar 683 px tidak tertutup compact window.
+    return f"DEMO {number}/{total}: perkiraan"
+
+
+def summary_text(summary: Summary) -> str:
+    if summary.completed:
+        return (
+            f"Demo panduan selesai, {summary.total} dari {summary.total} langkah. "
+            "Kaelo belum memeriksa hasilnya karena AI belum tersambung."
+        )
+    return f"Demo panduan berhenti di langkah {summary.reached} dari {summary.total}."
 
 
 class WindowCoordinator(QObject):
@@ -54,7 +76,7 @@ class WindowCoordinator(QObject):
         overlay: OverlayWindow,
         controller: GuidanceController,
         *,
-        find_targets: Callable[[], list[TargetWindow]],
+        windows: WindowSystem,
         capture: CaptureService,
         leave: Callable[[], None],
     ) -> None:
@@ -63,12 +85,13 @@ class WindowCoordinator(QObject):
         self._compact = compact
         self._overlay = overlay
         self._controller = controller
+        self._windows = windows
         self._capture_service = capture
         self._leave = leave
         self._compact_prepared = False  # sudah ditempatkan untuk sesi ini
         self._logging_off = False
         self._left = False
-        self.consent = ConsentDialog(main, find_targets)
+        self.consent = ConsentDialog(main, windows.find_targets)
 
         main.guide_requested.connect(self._guide)
         main.end_guidance_requested.connect(controller.stop)
@@ -78,10 +101,14 @@ class WindowCoordinator(QObject):
         compact.expand_requested.connect(self._expand)
         compact.end_requested.connect(self._end_from_compact)
         compact.capture_requested.connect(self._capture)
+        compact.next_requested.connect(controller.next_step)
+        compact.back_requested.connect(controller.previous_step)
+        compact.restart_requested.connect(controller.restart)
         self.consent.accepted.connect(self._on_consent_given)
         self.consent.rejected.connect(self._on_consent_refused)
         overlay.highlight_changed.connect(self._on_highlight_changed)
         controller.state_changed.connect(self._on_state_changed)
+        controller.step_changed.connect(self._on_step_changed)
 
     def shutdown(self) -> None:
         """Bersihkan sesi lalu keluar. Aman dipanggil lebih dari sekali."""
@@ -107,10 +134,10 @@ class WindowCoordinator(QObject):
     # Permintaan dari window
 
     def _guide(self) -> None:
-        if self._controller.is_active:
-            self._controller.resume()
-        else:
-            self._controller.request_guidance()
+        if not self._controller.is_active:
+            self._controller.request_guidance(self._main.session.latest_request())
+        elif not self._controller.resume():
+            self._show_compact()  # demo selesai: kembali ke ringkasannya
 
     def _on_consent_given(self) -> None:
         if not self._controller.grant_consent(self.consent.selected_target()):
@@ -169,31 +196,53 @@ class WindowCoordinator(QObject):
         self._compact.set_capture_available(self._controller.target is not None)
 
         if state is State.CONSENT_REQUIRED:
-            self.consent.ask()
+            self.consent.ask(self._controller.goal)
         elif state is State.WAITING_FOR_USER:
             self._show_compact()
-            self._show_highlight()
+            self._show_step()
+        elif state is State.COMPLETED:
+            self._compact.show_completed()
         elif state is State.STOPPED:
             self._compact_prepared = False
+            summary = self._controller.summary
+            if summary is not None:
+                self._main.session.add_note(summary_text(summary))
             self._show_main()
+
+    def _on_step_changed(self, *_: object) -> None:
+        if not self._left:
+            self._show_step()
+
+    def _show_step(self) -> None:
+        step = self._controller.step
+        if step is None:
+            return
+        self._compact.set_step(step.number, step.total, step.instruction, step.detail)
+        self._show_highlight()
 
     def _show_compact(self) -> None:
         if not self._compact_prepared:
             self._compact_prepared = True
             self._compact.show_at_right_edge(self._main.screen())
-            # Setelah tampil, supaya langkahnya dibacakan screen reader. Belum ada frame
-            # yang dilukis di antara keduanya, jadi keadaan kosong tidak terlihat.
-            step = self._controller.step
-            if step is not None:
-                self._compact.set_step(step.number, step.total, step.instruction, step.detail)
         elif not self._compact.isVisible():
             self._compact.show_again()  # posisi hasil drag dipertahankan
         self._main.hide()
 
     def _show_highlight(self) -> None:
-        area = self._compact.screen().availableGeometry()
-        if not self._overlay.show_highlight(demo_rect(area), HIGHLIGHT_LABEL):
+        step, target = self._controller.step, self._controller.target
+        if step is None or target is None or step.guidance.target is None:
+            self._overlay.clear_highlight()
+            return
+        state = self._windows.inspect(target)
+        if state.problem in NO_HIGHLIGHT or state.rect.isEmpty():
             self._controller.pause()
+            self._compact.show_notice(NO_HIGHLIGHT.get(state.problem, HIGHLIGHT_FAILED))
+            return
+        physical = bbox_to_physical(step.guidance.target.bbox, state.rect)
+        rect = physical_to_logical(physical, state.screen_origin, state.scale)
+        if not self._overlay.show_highlight(rect, highlight_label(step.number, step.total)):
+            self._controller.pause()
+            self._compact.show_notice(HIGHLIGHT_FAILED)
 
     def _show_main(self) -> None:
         self._main.reveal()

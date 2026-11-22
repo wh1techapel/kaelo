@@ -421,6 +421,50 @@ class StatusBadge(TextLabel):
         self.setAccessibleName(f"Status: {text}")
 
 
+class StepDots(QWidget):
+    """Progres langkah sebagai titik: yang sudah lewat, sekarang (lebih panjang), dan sisanya.
+
+    Warnanya dari palette, jadi ikut High Contrast. Nomor langkah juga ada di accessible name,
+    karena warna saja tidak cukup.
+    """
+
+    DOT = 6
+    CURRENT = 16
+    GAP = 6
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self._number = 0
+        self._total = 0
+        self.setFixedHeight(self.DOT + 4)
+
+    def set_step(self, number: int, total: int) -> None:
+        self._number, self._total = number, max(0, total)
+        width = max(0, total - 1) * (self.DOT + self.GAP) + self.CURRENT if total else 0
+        self.setFixedWidth(width)
+        self.setAccessibleName(f"Langkah {number} dari {total}")
+        self.update()
+
+    def paintEvent(self, event: QPaintEvent) -> None:
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setPen(Qt.PenStyle.NoPen)
+        palette = self.palette()
+        x = 0.0
+        y = (self.height() - self.DOT) / 2
+        for index in range(1, self._total + 1):
+            if index == self._number:
+                color, width = palette.color(QPalette.ColorRole.Accent), self.CURRENT
+            elif index < self._number:
+                color, width = palette.color(QPalette.ColorRole.Link), self.DOT
+            else:
+                color, width = palette.color(QPalette.ColorRole.Mid), self.DOT
+            painter.setBrush(color)
+            painter.drawRoundedRect(QRectF(x, y, width, self.DOT), self.DOT / 2, self.DOT / 2)
+            x += width + self.GAP
+        painter.end()
+
+
 class StepPanel(QFrame):
     """Wadah langkah sekarang dengan empat sudut bidik, seperti highlight di layar."""
 

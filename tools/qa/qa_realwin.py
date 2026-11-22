@@ -239,7 +239,8 @@ class Driver:
     def steps(self):
         from PySide6.QtCore import QPoint
 
-        from kaelo.ui.overlay_demo import demo_rect
+        from kaelo.ai.mock_provider import OBS_WEBCAM
+        from kaelo.screen.coordinates import bbox_to_physical, physical_to_logical
 
         yield 2500
         self.check("start: main tampil", self.main.isVisible())
@@ -304,7 +305,10 @@ class Driver:
         self.shot(self.compact, "05-compact")
 
         # Klik tembus ke proses lain
-        rect = demo_rect(self.compact.screen().availableGeometry())
+        ratio = self.compact.screen().devicePixelRatio()
+        rect = physical_to_logical(
+            bbox_to_physical(OBS_WEBCAM[0].target.bbox, fake_window_rect()), QPoint(0, 0), ratio
+        )
         self.start_target(rect)
         yield 2500
         self.check("target: proses target siap", "ready" in self.target_events, self.target_events)
@@ -427,6 +431,43 @@ class Driver:
             ok = ok and foreground() == hwnd(self.main) and len(taskbar_windows(self.pid)) == 1
             self.check(f"siklus {cycle + 1}: mulai, perbesar, kembali, X", ok)
 
+        # Langkah demo dengan klik asli (CP4)
+        click(self.center(self.main.guide_button))
+        yield 700
+        click(dialog.agree.mapToGlobal(QPoint(9, dialog.agree.height() // 2)))
+        yield 150
+        click(self.center(dialog.start_button))
+        yield 1000
+        first = self.overlay.geometry()
+        for _ in range(2):
+            click(self.center(self.compact.next_button))
+            yield 500
+        step = self.controller.step
+        self.check("lanjut: pindah ke langkah 3", step is not None and step.number == 3)
+        self.check("lanjut: highlight ikut pindah", self.overlay.isVisible()
+                   and self.overlay.geometry() != first)
+        self.check("lanjut: fokus tetap di compact", foreground() == hwnd(self.compact))
+        click(self.center(self.compact.back_button))
+        yield 500
+        self.check("kembali: langkah 2", self.controller.step.number == 2)
+        click(self.center(self.compact.restart_button))
+        yield 500
+        self.check("ulangi: langkah 1 tanpa izin ulang",
+                   self.controller.step.number == 1 and not dialog.isVisible())
+        for _ in range(6):
+            click(self.center(self.compact.next_button))
+            yield 450
+        self.check("selesai: ringkasan di compact, highlight hilang",
+                   self.controller.state.value == "completed" and not self.overlay.isVisible()
+                   and self.compact.step_title.text() == "Demo selesai")
+        self.shot(self.compact, "07-completed")
+        click(self.center(self.compact.next_button))
+        yield 1000
+        last = self.session.current.messages[-1].text if self.session.current else ""
+        self.check("selesai: kembali ke main dengan ringkasan",
+                   self.main.isVisible() and "6 dari 6" in last, last)
+        self.invariants("selesai")
+
         # X pada main menutup aplikasi
         click(self.title_bar_point(self.main, from_right=20))
         yield 3000
@@ -434,14 +475,28 @@ class Driver:
         self.app.exit(3)
 
 
+def fake_window_rect():
+    """Jendela target palsu di kiri layar, piksel fisik. Compact ada di kanan."""
+    from PySide6.QtCore import QRect
+    from PySide6.QtGui import QGuiApplication
+
+    screen = QGuiApplication.primaryScreen()
+    ratio, area = screen.devicePixelRatio(), screen.availableGeometry()
+    return QRect(0, 0, round(area.width() * ratio * 0.6), round(area.height() * ratio))
+
+
 def run() -> int:
-    from PySide6.QtCore import QTimer
+    from PySide6.QtCore import QPoint, QTimer
+    from PySide6.QtGui import QGuiApplication
 
     import kaelo.main as entry
-    from kaelo.screen.windows import TargetWindow, Win32Windows
+    from kaelo.screen.windows import TargetWindow, Win32Windows, WindowState
 
     # Uji alur jendela tidak bergantung pada OBS. Capture asli diuji di qa_capture.py.
     Win32Windows.find_targets = lambda self: [TargetWindow(1, 1, "OBS uji")]
+    Win32Windows.inspect = lambda self, target: WindowState(
+        None, fake_window_rect(), QPoint(0, 0), QGuiApplication.primaryScreen().devicePixelRatio()
+    )
 
     original = entry._open_kaelo
     holder: dict = {}

@@ -247,12 +247,12 @@ def test_resume_shows_the_highlight_again(panel: CompactWindow, overlay: Overlay
     enable_overlay_demo(panel, overlay)
     panel.demo_button.click()
     panel.pause_button.click()
-    assert panel.status_badge.text() == "Terjeda"
+    assert panel.status_label.text().startswith("Terjeda")
 
     panel.pause_button.click()
 
     assert overlay.isVisible()
-    assert panel.status_badge.text() == "Menunggu klik"
+    assert "menunggu kamu klik" in panel.status_label.text()
 
 
 def test_lost_highlight_is_not_reported_as_waiting(
@@ -263,7 +263,7 @@ def test_lost_highlight_is_not_reported_as_waiting(
 
     qapp.primaryScreen().geometryChanged.emit(qapp.primaryScreen().geometry())
 
-    assert panel.status_badge.text() == "Terjeda"
+    assert panel.status_label.text().startswith("Terjeda")
 
 
 def test_rejected_highlight_is_not_reported_as_waiting(
@@ -274,7 +274,7 @@ def test_rejected_highlight_is_not_reported_as_waiting(
 
     panel.demo_button.click()
 
-    assert panel.status_badge.text() == "Terjeda"
+    assert panel.status_label.text().startswith("Terjeda")
 
 
 def test_debug_control_is_absent_by_default(panel: CompactWindow) -> None:
@@ -302,7 +302,7 @@ def test_debug_button_shows_a_labelled_highlight(
 
     assert overlay.isVisible()
     assert "DEBUG" in overlay.label_text
-    assert "simulasi" in panel.progress_label.text()
+    assert "DEMO" in panel.status_label.text()
 
 
 @pytest.mark.parametrize(

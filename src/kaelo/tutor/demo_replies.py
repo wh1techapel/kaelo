@@ -9,8 +9,8 @@ REPLY_DELAY_MS = 1100
 
 NOT_CONNECTED = (
     "AI belum terhubung, jadi aku belum bisa memahami atau menjawab pesan ini. "
-    "Versi ini disiapkan untuk satu alur dulu: menambahkan webcam ke OBS. "
-    "Pilih “Lihat alur kerja” di halaman awal untuk melihatnya."
+    "Kamu tetap bisa mencoba panduan demo lewat “Pandu aku di layar”: pilih jendela "
+    "aplikasi apa pun, lalu ikuti langkah contohnya."
 )
 # Untuk mini-chat: di sana tidak ada halaman awal dan ruangnya sempit.
 STEP_QUESTION_REPLY = (
@@ -18,9 +18,10 @@ STEP_QUESTION_REPLY = (
     "Langkah di atas masih simulasi."
 )
 WORKFLOW_OVERVIEW = (
-    "Alur yang disiapkan: tambah webcam ke OBS 32.1.\n\n"
+    "Contoh alur untuk demo: tambah webcam ke OBS 32.1.\n\n"
     "Sources → tombol + → Video Capture Device → beri nama → pilih kamera → OK.\n\n"
-    "Ini gambaran umum. Aku tidak membaca layar kamu, jadi posisi tombol di OBS-mu bisa berbeda."
+    "Ini gambaran umum, Kaelo tidak membaca layarmu. Saat AI tersambung, Kaelo menyusun "
+    "langkah untuk aplikasi dan tujuanmu sendiri."
 )
 
 

@@ -10,7 +10,7 @@ from kaelo.screen.capture import CaptureService
 from kaelo.screen.windows import Problem, TargetWindow, WindowState
 
 OBS = TargetWindow(handle=101, process_id=7, title="OBS 32.1.2 - Profil: Untitled - Adegan: Untitled")
-OBS_RECT = QRect(120, 80, 1600, 900)
+OBS_RECT = QRect(60, 60, 1080, 1050)
 
 
 @dataclass

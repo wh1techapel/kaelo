@@ -123,3 +123,15 @@
 - **Penyimpanan:** gambar hanya di memori, dibuang saat panduan diakhiri. Tidak ada log judul atau isi gambar.
 - **UI:** tombol Ambil contoh layar dan preview ada di compact. Izin kirim ke AI tampil tapi nonaktif sampai CP5.
 - **Pengecualian urutan:** CP3 dimulai sebelum cek manual CP2-R atas persetujuan pemilik. Cek itu tetap wajib sebelum CP5.
+
+## D-014: Kaelo untuk aplikasi apa pun
+
+- **Tanggal:** 22 November 2026
+- **Dasar:** koreksi arah dari pemilik setelah CP3: Kaelo adalah AI pemandu kebingungan pengguna di aplikasi apa pun, dengan melihat layar dan memberi tanda di sana. Pemilik menyetujui keempat rekomendasi teknis.
+- **Menggantikan:** PRD §1 keputusan 3 ("satu use case penuh: OBS") dan §3.2 bagian yang membatasi ke OBS, serta daftar jendela khusus OBS di D-013.
+- **Cakupan:** pengguna memilih jendela aplikasi apa pun dan mengetik tujuannya sendiri. OBS tambah webcam tetap dipakai sebagai skenario uji, bukan batas produk.
+- **Pilih jendela:** daftar semua jendela aplikasi yang terbuka, seperti memilih layar di aplikasi rapat. Judul hanya dibaca di komputer pengguna, tidak dikirim dan tidak di-log. Jendela Kaelo sendiri tidak ikut.
+- **Aplikasi sensitif:** tetap boleh dibantu. Dialog izin memberi peringatan bahwa isi jendela nanti bisa dikirim ke AI. Kaelo tidak pernah meminta password atau kode OTP (PRD §8.4).
+- **CP4:** menjadi Kaelo umum: pilih jendela apa pun, tujuan dari ketikan, langkah tiruan berlabel DEMO dengan Lanjut, Kembali, Ulangi, Selesai, dan teks yang tidak lagi menyebut OBS sebagai satu-satunya target. Prioritas pemilik: compact window disamakan karakternya dengan beranda.
+- **Prioritas:** aplikasi jadi dulu, API belakangan. Gemini masuk CP5 dan suara ElevenLabs sesudah MVP.
+- **Tetap:** pengecualian capture sesaat, penolakan bila jendela tertutup aplikasi lain, gambar hanya di memori (D-013).

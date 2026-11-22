@@ -3,7 +3,8 @@
 Memakai open(), bukan exec(): tanpa event loop bersarang, sehingga menutup Kaelo saat
 dialog terbuka tetap aman.
 
-Daftar jendela hanya berisi OBS Studio (CP3). Judul jendela aplikasi lain tidak dibaca.
+Daftar berisi jendela aplikasi apa pun yang terbuka (D-014). Judulnya hanya dibaca untuk
+ditampilkan di sini, tidak di-log dan tidak dikirim.
 """
 
 from collections.abc import Callable
@@ -32,13 +33,18 @@ SCREEN_MARGIN = Space.L
 
 TITLE = "Mulai panduan demo?"
 WHAT_HAPPENS = (
-    "Kaelo mengecil ke kanan layar, lalu menampilkan satu kotak DEMO. "
-    "Kotak itu area contoh, bukan posisi tombol yang sebenarnya."
+    "Kaelo mengecil ke kanan layar dan menandai langkah di jendela pilihanmu. "
+    "AI belum tersambung, jadi langkahnya contoh dan kotak DEMO bukan posisi tombol "
+    "yang sebenarnya."
 )
-GOAL = "Menambahkan webcam ke OBS"
-TARGET_HELP = "Hanya jendela OBS Studio yang ditampilkan. Judul jendela lain tidak dibaca."
-NO_TARGET = "OBS Studio belum terbuka"
-TARGET_MISSING = "Buka OBS Studio, lalu klik Muat ulang."
+NO_GOAL = "Belum ditulis. Demo memakai contoh menambahkan webcam di OBS."
+TARGET_HELP = "Jendela yang ingin kamu dibantu. Judulnya hanya dibaca di komputer ini."
+NO_TARGET = "Tidak ada jendela aplikasi yang terbuka"
+TARGET_MISSING = "Buka aplikasi yang ingin dibantu, lalu klik Muat ulang."
+SENSITIVE = (
+    "Hindari jendela berisi data rahasia, seperti aplikasi bank atau pengelola password. "
+    "Kaelo tidak pernah meminta password atau kode OTP."
+)
 RELOAD = "Muat ulang"
 PRIVACY_NOW = (
     "Gambar jendela ini hanya diambil saat kamu menekan Ambil contoh layar. "
@@ -97,7 +103,11 @@ class ConsentDialog(QDialog):
         self.cancel_button.clicked.connect(self.reject)
         self.start_button.clicked.connect(self._try_start)
 
-    def ask(self) -> None:
+    def ask(self, goal: str = "") -> None:
+        self.goal.setText(goal or NO_GOAL)
+        self.goal.setProperty("role", "" if goal else "muted")
+        self.goal.style().unpolish(self.goal)
+        self.goal.style().polish(self.goal)
         self.agree.setChecked(False)
         self.reload_targets()
         self._clear_error()
@@ -124,7 +134,7 @@ class ConsentDialog(QDialog):
         if self._targets:
             for index, target in enumerate(self._targets):
                 self.target_select.addItem(target.title)
-                # Judul OBS panjang terpotong di combo. Tooltip menampilkan utuhnya.
+                # Judul panjang terpotong di combo. Tooltip menampilkan utuhnya.
                 self.target_select.setItemData(index, target.title, Qt.ItemDataRole.ToolTipRole)
         else:
             self.target_select.addItem(NO_TARGET)
@@ -143,12 +153,14 @@ class ConsentDialog(QDialog):
         column.addSpacing(Space.L)
 
         column.addWidget(TextLabel("Tujuan", "field"))
-        column.addWidget(TextLabel(GOAL))
+        self.goal = TextLabel(NO_GOAL)
+        self.goal.setAccessibleName("Tujuan panduan")
+        column.addWidget(self.goal)
         column.addSpacing(Space.M)
 
         target_label = TextLabel("Jendela aplikasi", "field")
         self.target_select = QComboBox()
-        # Judul OBS bisa panjang. Tanpa ini combo melebarkan dialog keluar layar.
+        # Judul jendela bisa panjang. Tanpa ini combo melebarkan dialog keluar layar.
         self.target_select.setSizeAdjustPolicy(
             QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
         )
@@ -159,7 +171,7 @@ class ConsentDialog(QDialog):
         target_label.setBuddy(self.target_select)
         self.reload_button = create_button(RELOAD)
         self.reload_button.setMinimumHeight(ControlHeight.NORMAL)
-        self.reload_button.setAccessibleDescription("Cari lagi jendela OBS Studio yang terbuka.")
+        self.reload_button.setAccessibleDescription("Cari lagi jendela aplikasi yang terbuka.")
         target_row = QHBoxLayout()
         target_row.setSpacing(Space.S)
         target_row.addWidget(self.target_select, stretch=1)
@@ -175,6 +187,7 @@ class ConsentDialog(QDialog):
         column.addWidget(TextLabel("Privasi", "field"))
         column.addWidget(TextLabel(PRIVACY_NOW, "privacy"))
         column.addWidget(TextLabel(PRIVACY_LATER, "caption"))
+        column.addWidget(TextLabel(SENSITIVE, "caption"))
         column.addSpacing(Space.M)
 
         self.agree = QCheckBox(AGREE)

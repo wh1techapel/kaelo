@@ -61,6 +61,23 @@ class ConversationSession(QObject):
     def add_reply(self, conversation: Conversation, text: str) -> None:
         self._add(conversation, Message(Role.KAELO, text))
 
+    def latest_request(self) -> str:
+        """Pesan pengguna terakhir di percakapan sekarang, dipakai sebagai tujuan panduan."""
+        if self.current is None:
+            return ""
+        for message in reversed(self.current.messages):
+            if message.role is Role.USER:
+                return message.text
+        return ""
+
+    def add_note(self, text: str) -> None:
+        """Pesan Kaelo tanpa pertanyaan, misalnya ringkasan panduan. Membuat percakapan bila perlu."""
+        if self.current is None:
+            self.current = Conversation()
+            self._conversations.append(self.current)
+            self.current_changed.emit()
+        self._add(self.current, Message(Role.KAELO, text))
+
     def start_new(self) -> None:
         self.current = None
         self.current_changed.emit()

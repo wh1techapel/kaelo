@@ -9,7 +9,7 @@ from PySide6.QtWidgets import QApplication, QLabel, QStyle, QStyleOptionButton, 
 
 from screen_fakes import OBS, FakeWindows
 
-from kaelo.ui.consent_dialog import NO_TARGET, TARGET_MISSING, ConsentDialog, dialog_geometry
+from kaelo.ui.consent_dialog import NO_GOAL, NO_TARGET, TARGET_MISSING, ConsentDialog, dialog_geometry
 from kaelo.ui.theme import EMBER, apply_theme, install_theme
 
 
@@ -68,12 +68,28 @@ def test_screen_reader_hears_the_terms_on_open(dialog: ConsentDialog) -> None:
     assert "bukan posisi tombol" in dialog.accessibleDescription()
 
 
-def test_only_obs_windows_are_offered(dialog: ConsentDialog) -> None:
+def test_open_windows_are_offered(dialog: ConsentDialog) -> None:
     options = [dialog.target_select.itemText(i) for i in range(dialog.target_select.count())]
 
     assert options == [OBS.title]
     assert dialog.target_select.isEnabled()
-    assert "Judul jendela lain tidak dibaca" in all_text(dialog)
+    assert "hanya dibaca di komputer ini" in all_text(dialog)
+
+
+def test_sensitive_windows_are_warned_about(dialog: ConsentDialog) -> None:
+    text = all_text(dialog)
+
+    assert "aplikasi bank" in text
+    assert "tidak pernah meminta password atau kode OTP" in text
+
+
+def test_goal_comes_from_the_user(qapp: QApplication, dialog: ConsentDialog) -> None:
+    assert dialog.goal.text() == NO_GOAL
+
+    dialog.ask("Ganti wallpaper di Settings")
+    settle(qapp)
+
+    assert dialog.goal.text() == "Ganti wallpaper di Settings"
 
 
 @pytest.fixture

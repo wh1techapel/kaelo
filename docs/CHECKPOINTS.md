@@ -11,7 +11,7 @@ Status: `PASS`, `PARTIAL`, `BLOCKED`, atau `NOT STARTED`.
 | CP2 | Overlay click-through | PARTIAL: tampil di OBS asli, klik fisik belum dikonfirmasi | Ya untuk lanjut R.2 |
 | CP2-R | UI/UX redesign & window transition | PARTIAL: R.1 sampai R.6 selesai, menunggu cek manual pemilik | K1 sampai K5 dan D-012 disetujui |
 | CP3 | Target window & screenshot | PARTIAL: implementasi dan uji otomatis selesai, menunggu cek manual | D-013 disetujui |
-| CP4 | Mock tutoring demo | NOT STARTED | - |
+| CP4 | Kaelo umum, compact baru, demo langkah | PARTIAL: implementasi dan uji otomatis selesai, menunggu cek manual | D-014 dan arah A disetujui |
 | CP5 | Gemini Vision provider | NOT STARTED | - |
 | CP6 | Grounding & koordinat | NOT STARTED | - |
 | CP7 | Adaptive loop | NOT STARTED | - |
@@ -22,6 +22,40 @@ Status: `PASS`, `PARTIAL`, `BLOCKED`, atau `NOT STARTED`.
 ## CP2-R: posisi terakhir (22 November 2026)
 
 Baca `docs/CP2-R.md` dan `docs/TESTING.md` sebelum bekerja. CP2 dan R.2 sampai R.6 sudah dibangun dan diuji otomatis, termasuk di jendela asli. Sisanya cek manual pemilik di bawah. Harness **belum ada**. State panduan mock ada di `tutor/controller.py`, percakapan di `tutor/session.py`. Klik fisik menembus overlay belum dikonfirmasi pemilik: wajib PASS sebelum CP5 (PRD CP2: critical). CP3 dimulai lebih dulu atas persetujuan pemilik (D-013).
+
+## CP4: Kaelo umum, compact baru, demo langkah (22 November 2026)
+
+Keputusan ada di D-014, aturan tampilan di `docs/DESIGN.md`, cara uji di `docs/TESTING.md`.
+
+### Bukti validasi
+
+| Pemeriksaan | Hasil |
+|---|---|
+| `python -m pytest` | PASS, 963 test |
+| Alur jendela asli dengan klik `SendInput`, termasuk Lanjut, Kembali, Ulangi, Selesai | PASS, 91 dari 91 |
+| Highlight ikut pindah tiap langkah dan fokus tetap di compact | PASS |
+| Ringkasan sesi masuk percakapan | PASS |
+| Capture jendela asli setelah daftar jendela dibuat umum | PASS, 21 dari 21 |
+| Daftar jendela asli: semua aplikasi terbuka, tanpa Kaelo dan tanpa shell | PASS, 8 aplikasi |
+| Matriks 3 resolusi x 3 skala x 2 tema | PASS, 306 dari 306 |
+| Visual QA compact: langkah, layar pendek, selesai, High Contrast | PASS, diperiksa mata |
+| Kotak DEMO pas di tombol OBS asli | NOT TESTED: posisinya perkiraan layout bawaan, layout OBS pemilik berbeda |
+| Monitor kedua, screen reader | NOT TESTED |
+
+### Isu diketahui
+
+- Highlight belum mengikuti jendela yang dipindah selama satu langkah. Posisi dihitung ulang saat pindah langkah atau Lanjutkan. Mengikuti jendela adalah bagian CP6.
+- Langkah demo selalu contoh OBS, apa pun tujuan dan jendela yang dipilih. Statusnya selalu menyebut DEMO.
+- Ringkasan sesi bisa menumpuk di mini-chat jika demo dimulai berkali-kali tanpa pertanyaan baru.
+
+### Cek manual pemilik
+
+1. Buka aplikasi apa pun, misalnya Notepad. Jalankan Kaelo, tulis tujuanmu, lalu **Pandu aku di layar**.
+2. Dialog menampilkan tujuanmu dan daftar jendela yang terbuka. Pilih jendela tadi, centang, Mulai.
+3. Compact tampil seperti mini beranda: bola Kaelo di bawah, langkah besar, titik progres.
+4. Lanjut dua kali, lalu Kembali dan Ulangi. Kotak DEMO pindah di dalam jendela pilihanmu.
+5. Lanjut sampai Demo selesai, lalu Selesai. Jendela utama menampilkan ringkasan.
+6. Minimize jendela pilihanmu, lalu klik Lanjutkan. Kaelo menjeda dengan alasan yang jelas.
 
 ## CP3: Target Window & Screenshot (22 November 2026)
 
