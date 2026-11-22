@@ -1,0 +1,41 @@
+# Environment Python dan cache
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+
+# Secret: hanya template tanpa nilai yang boleh masuk Git
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Screenshot debug dan log bisa memuat data pribadi.
+# Fixture sintetis di tests/fixtures/ tetap boleh di-commit.
+/debug/
+/screenshots/
+/debug_screenshots/
+*.debug.png
+*.debug.jpg
+/*.png
+/*.jpg
+/*.jpeg
+/*.bmp
+/*.webp
+*.log
+
+# Hasil packaging
+dist/
+build/
+*.spec
+
+# Dokumen input lokal (PRD.md adalah salinan yang dipakai repo)
+/Kaelo-PRD.txt
+/Kaelo-Prompt-Claude.txt
+
+# Setting lokal tool dan OS
+.claude/settings.local.json
+Thumbs.db
+desktop.ini
