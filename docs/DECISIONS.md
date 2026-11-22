@@ -43,3 +43,71 @@
 - **Copy:** "Mulai panduan", "Jeda", "Hentikan", menggantikan label Pause dan Stop di PRD §6.2 supaya sesuai FR-18.
 - **Keamanan UI:** semua teks memakai `TextLabel` (plain text), karena teks AI dan judul jendela tidak tepercaya.
 - **Ditunda:** `config.py`, sampai ada konfigurasi yang benar-benar dibaca.
+
+## D-006: Revisi desain CP1 dengan UI UX Pro Max
+
+- **Tanggal:** 22 November 2026
+- **Dasar:** permintaan pemilik untuk mendesain aplikasi dengan skill UI UX Pro Max.
+- **Keputusan:** susunan dan identitas D-005 dipertahankan. Langkah sekarang diberi motif sudut bidik, hierarki tombol diperjelas, dan ada mode ringkas untuk layar pendek. Aturan lengkap ada di `docs/DESIGN.md`.
+- **Tidak diikuti dari hasil skill:** pola landing page, Google Fonts, animasi scroll, dan palet terracotta, karena tidak cocok untuk panel desktop kecil.
+
+## D-007: Keputusan CP2-R
+
+- **Tanggal:** 22 November 2026
+- **Dasar:** pemilik menjawab "Gas rekomendasi" untuk K1 sampai K5 di `docs/CP2-R.md`.
+- **K1:** CP2 minimal dibangun sebelum R.2, karena ternyata belum ada.
+- **K2:** arah mockup dipakai sampai file referensi dikirim.
+- **K3:** antarmuka berbahasa Indonesia. Headline dan quick action Inggris dari prompt diterjemahkan.
+- **K4:** dokumen dan attachment nonaktif, share hanya jendela, History hanya di memori.
+- **K5:** Expand otomatis Jeda dan membersihkan highlight.
+- **Menggantikan:** tema D-005 saat R.2 dikerjakan (light dengan palette baru, High Contrast dipertahankan).
+
+## D-008: Teknik overlay dan lifecycle window
+
+- **Tanggal:** 22 November 2026
+- **Ukuran overlay:** hanya sebesar highlight. Jendela topmost selayar bisa dianggap fullscreen oleh Windows.
+- **Koordinat:** `show_highlight` menerima logical pixel global Qt. Konversi dari piksel fisik hanya di `screen/coordinates.py` (CP6).
+- **Teardown:** setiap window top-level dihancurkan eksplisit di `main()` sebelum return. Tanpa ini Kaelo pernah crash `0xC0000005` sekitar 40% saat ditutup.
+- **Koneksi signal:** pakai signal ke signal atau bound method. Hindari lambda yang memegang `self`.
+
+## D-009: Design system CP2-R.2
+
+- **Tanggal:** 22 November 2026
+- **Tema:** light dengan palette final. Color scheme Qt dipaksa Light supaya title bar ikut terang saat Windows gelap. High Contrast tidak dipaksa.
+- **Turunan warna:** ditambah karena orange dan olive asli gagal kontras untuk teks dan fokus. Empat warna utama tidak diubah.
+- **Wrap teks:** `TextLabel` menghitung layout sendiri dengan QTextLayout, karena QLabel tidak bisa memecah kata panjang.
+- **Shadow:** dilukis sendiri, karena Qt Style Sheets tidak punya box-shadow.
+- **Taskbar:** AppUserModelID `Kaelo.VisualTutor`. Packaging CP10 harus memakai ID yang sama di shortcut.
+
+## D-010: Tema Ember dan Kaelo si bola
+
+- **Tanggal:** 22 November 2026
+- **Dasar:** gambar referensi dari pemilik saat R.3, dengan pesan bahwa bola orange adalah Kaelo dan harus smooth, fluid, menarik.
+- **Menggantikan:** tema light D-009, arah mockup cream K2, larangan glow di design system lama, dan logo cincin.
+- **Tetap:** empat warna brand, copy Indonesia (K3), fitur yang belum ada tampil nonaktif (K4).
+- **Render:** QPainter murni, bukan OpenGL. Tidak membangunkan GPU diskrit saat OBS bekerja dan bisa diuji offscreen.
+- **Title bar:** asli Windows, diwarnai lewat DWM. Beda kecil dari gambar (logo dan nama lebih kecil), ditukar dengan Snap Layouts dan aksesibilitas bawaan.
+- **Privasi:** lirikan hanya memakai event mouse milik jendela Kaelo. Tanpa hook dan tanpa membaca posisi kursor global.
+- **Main window:** `python -m kaelo.main`. Panel CP1 pindah ke `--debug-overlay` sampai menjadi compact window di R.4.
+
+## D-011: Compact window
+
+- **Tanggal:** 22 November 2026
+- **Dasar:** scope CP2-R.4 yang disetujui dan perintah "Lanjutkan R.4". Rincian di bawah dipilih saat implementasi dan masih bisa direvisi saat review.
+- **Menggantikan:** panel CP1 (D-005, D-006). Input tujuan ada di main window, pilihan jendela dan consent menyusul di R.5.
+- **Jendela:** title bar asli, selalu di atas, lebar 340 (300 sampai 480), tanpa Maximize supaya tidak menutup OBS. Baris status juga bisa dipakai untuk drag.
+- **State:** window hanya meminta lewat signal dan tidak mengubah state sendiri. X dan Akhiri panduan satu jalur.
+- **Esc dan minimize:** berarti Jeda, bukan Akhiri, supaya bisa dilanjutkan.
+- **Mini-chat:** hanya pertanyaan terakhir dan jawabannya, supaya langkah tidak tenggelam. Riwayat tetap utuh di session.
+
+## D-012: State panduan dan perpindahan window
+
+- **Tanggal:** 22 November 2026
+- **Dasar:** scope CP2-R.5 yang disetujui (K1 sampai K5) dan perintah "Lanjut R.5". Rincian di bawah dipilih saat implementasi dan masih bisa direvisi saat review.
+- **Pembagian:** `tutor/controller.py` satu-satunya pemilik state. `ui/window_coordinator.py` satu-satunya yang menampilkan, menyembunyikan, dan mengakhiri aplikasi. Window hanya meminta lewat signal.
+- **State:** lima state PRD §6.3 yang sudah punya perilaku. Sisanya ditambahkan bersama fiturnya di CP3 sampai CP8.
+- **Izin:** per sesi, tidak pernah tercentang otomatis, hangus saat Akhiri. Kembali dari Perbesar tidak meminta izin lagi karena sesinya sama.
+- **Perbesar:** selalu Jeda (K5). Kembali ke panduan langsung melanjutkan. Akhiri juga tersedia di main.
+- **Posisi compact:** sesi baru di tepi kanan layar main. Setelah Perbesar, posisi hasil drag dipertahankan.
+- **Keluar:** `quitOnLastWindowClosed` mati. Ctrl+C lewat `shutdown`, dan `lastWindowClosed` menjadi pengaman supaya tidak ada proses tanpa UI.
+- **Batas demo:** hanya langkah 1 dengan kotak berlabel DEMO. Perpindahan langkah tetap milik CP4.

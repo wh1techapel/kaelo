@@ -1,14 +1,26 @@
-"""Titik masuk Kaelo: `python -m kaelo.main`."""
+"""Titik masuk Kaelo: `python -m kaelo.main`.
 
+Tambahkan `--debug-overlay` untuk menguji klik tembus dengan compact window saja.
+"""
+
+import ctypes
 import logging
 import signal
 import sys
 import traceback
+from collections.abc import Callable
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from PySide6.QtCore import QObject
+    from PySide6.QtWidgets import QApplication
 
 logger = logging.getLogger("kaelo")
 
 EXIT_STARTUP_ERROR = 1
 SIGNAL_CHECK_INTERVAL_MS = 250
+DEBUG_OVERLAY_FLAG = "--debug-overlay"
+APP_USER_MODEL_ID = "Kaelo.VisualTutor"
 STARTUP_ERROR_TEXT = (
     "Kaelo tidak bisa dibuka. Jalankan `python -m pip install -r requirements.txt` "
     "di folder project, lalu coba lagi."
@@ -21,19 +33,24 @@ def main() -> int:
         # Import di dalam try supaya instalasi Qt yang rusak tetap memberi pesan jelas.
         from PySide6.QtCore import QTimer
         from PySide6.QtWidgets import QApplication
+        from shiboken6 import delete
 
+        _set_taskbar_identity()
         app = QApplication.instance() or QApplication(sys.argv)
         app.setApplicationName("Kaelo")
 
-        from kaelo.ui.assistant_window import AssistantWindow
         from kaelo.ui.theme import install_theme
 
         install_theme(app)
-        window = AssistantWindow()
-        window.show_at_right_edge()
+        # Daftar ini dihancurkan berurutan setelah event loop selesai.
+        if DEBUG_OVERLAY_FLAG in sys.argv:
+            owned, leave = _open_overlay_debug(app)
+        else:
+            owned, leave = _open_kaelo(app)
 
         # Event loop Qt berjalan di C++. Timer memberi Python kesempatan memproses Ctrl+C.
-        signal.signal(signal.SIGINT, lambda *_: app.quit())
+        # singleShot supaya perintah keluar tidak hilang jika loop belum mulai.
+        signal.signal(signal.SIGINT, lambda *_: QTimer.singleShot(0, leave))
         signal_timer = QTimer()
         signal_timer.timeout.connect(lambda: None)
         signal_timer.start(SIGNAL_CHECK_INTERVAL_MS)
@@ -43,8 +60,71 @@ def main() -> int:
 
     logger.info("Kaelo dibuka")
     exit_code = app.exec()
+    # Handler tadi memegang coordinator, yang sebentar lagi dihancurkan.
+    signal.signal(signal.SIGINT, signal.SIG_IGN)
+    # Hancurkan window selagi QApplication masih hidup. Kalau diserahkan ke garbage
+    # collector, satu closure yang memegang window cukup untuk membuat proses crash
+    # saat interpreter mati (0xC0000005).
+    for item in owned:
+        delete(item)
     logger.info("Kaelo ditutup")
     return exit_code
+
+
+def _open_kaelo(app: "QApplication") -> tuple[list["QObject"], Callable[[], None]]:
+    from PySide6.QtCore import Qt
+
+    from kaelo.tutor.controller import GuidanceController
+    from kaelo.tutor.demo_replies import DemoResponder
+    from kaelo.tutor.session import ConversationSession
+    from kaelo.ui.compact_window import CompactWindow
+    from kaelo.ui.main_window import MainWindow
+    from kaelo.ui.overlay_window import OverlayWindow
+    from kaelo.ui.window_coordinator import WindowCoordinator
+
+    session = ConversationSession()
+    responder = DemoResponder(session)
+    controller = GuidanceController()
+    main_window = MainWindow(session, responder)
+    compact = CompactWindow(session, responder)
+    overlay = OverlayWindow()
+    coordinator = WindowCoordinator(main_window, compact, overlay, controller, leave=app.exit)
+
+    # Coordinator yang menentukan kapan keluar. Kalau semua window sampai tertutup tanpa
+    # lewat coordinator, lastWindowClosed mencegah proses hidup tanpa UI.
+    app.setQuitOnLastWindowClosed(False)
+    app.lastWindowClosed.connect(coordinator.shutdown)
+    app.aboutToQuit.connect(overlay.clear_highlight)
+    app.commitDataRequest.connect(
+        coordinator.prepare_for_logoff, Qt.ConnectionType.DirectConnection
+    )
+    app.applicationStateChanged.connect(coordinator.on_application_state)
+    main_window.show_centered()
+    # Yang mendengarkan dihancurkan sebelum yang didengarkan.
+    owned = [coordinator, overlay, compact, main_window, controller, session]
+    return owned, coordinator.shutdown
+
+
+def _open_overlay_debug(app: "QApplication") -> tuple[list["QObject"], Callable[[], None]]:
+    from kaelo.tutor.demo_replies import DemoResponder
+    from kaelo.tutor.session import ConversationSession
+    from kaelo.ui.compact_window import CompactWindow
+    from kaelo.ui.overlay_demo import enable_overlay_demo
+    from kaelo.ui.overlay_window import OverlayWindow
+
+    session = ConversationSession()
+    window = CompactWindow(session, DemoResponder(session))
+    overlay = OverlayWindow()
+    enable_overlay_demo(window, overlay)
+    app.aboutToQuit.connect(overlay.clear_highlight)
+    window.show_at_right_edge()
+    return [overlay, window, session], app.quit  # window dulu, baru session
+
+
+def _set_taskbar_identity() -> None:
+    # Tanpa ID sendiri, taskbar mengelompokkan Kaelo sebagai Python dan memakai ikonnya.
+    # Harus dipanggil sebelum jendela pertama dibuat.
+    ctypes.WinDLL("shell32").SetCurrentProcessExplicitAppUserModelID(APP_USER_MODEL_ID)
 
 
 def _report_startup_error(error: Exception) -> None:

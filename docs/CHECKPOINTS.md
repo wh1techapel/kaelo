@@ -8,7 +8,8 @@ Status: `PASS`, `PARTIAL`, `BLOCKED`, atau `NOT STARTED`.
 |---|---|---|---|
 | CP0 | Environment & repo foundation | PASS | Ya, lewat perintah "Lanjut CP1" |
 | CP1 | Desktop app shell | PARTIAL: menunggu cek manual | Menunggu review |
-| CP2 | Overlay click-through | NOT STARTED | - |
+| CP2 | Overlay click-through | PARTIAL: tampil di OBS asli, klik fisik belum dikonfirmasi | Ya untuk lanjut R.2 |
+| CP2-R | UI/UX redesign & window transition | PARTIAL: R.1 sampai R.5 selesai, berikutnya R.6 | K1 sampai K5 disetujui |
 | CP3 | Target window & screenshot | NOT STARTED | - |
 | CP4 | Mock tutoring demo | NOT STARTED | - |
 | CP5 | Gemini Vision provider | NOT STARTED | - |
@@ -17,6 +18,166 @@ Status: `PASS`, `PARTIAL`, `BLOCKED`, atau `NOT STARTED`.
 | CP8 | Verification & recovery | NOT STARTED | - |
 | CP9 | Privacy, reliability, QA | NOT STARTED | - |
 | CP10 | Packaging & pilot | NOT STARTED | - |
+
+## CP2-R: posisi terakhir (22 November 2026)
+
+Baca `docs/CP2-R.md` sebelum bekerja. CP2 dan R.2 sampai R.5 sudah dibangun, berikutnya R.6. Harness **belum ada**. State panduan mock ada di `tutor/controller.py`, percakapan di `tutor/session.py`. Klik fisik menembus overlay belum dikonfirmasi pemilik: wajib PASS sebelum CP5 (PRD CP2: critical). Jangan mulai CP3 sebelum CP2-R selesai.
+
+## CP2-R.5: Window State Integration (22 November 2026)
+
+### Bukti validasi
+
+| Pemeriksaan | Hasil |
+|---|---|
+| `python -m pytest` | PASS, 809 test |
+| Semua kombinasi state dan aksi controller | PASS, hanya 9 transisi sah |
+| Tolak izin, Jeda, Perbesar, Akhiri, kedua tombol X | PASS |
+| 100 kali pindah mode | PASS, tidak pernah nol atau dua window, highlight selalu sesuai state |
+| Alur mouse saja dan keyboard saja, 3 ukuran main | PASS, 93 dari 93 pemeriksaan, offscreen |
+| Keluar: 8 posisi x 4 cara x 10 ulangan | PASS, 320 exit bersih, tidak ada yang menggantung |
+| Main window dibanding sebelum R.5 | PASS, 72 render identik di luar header, chip, dan centang High Contrast |
+| Alur `--debug-overlay` | PASS, 80 dari 80 pemeriksaan |
+| Render dialog dan main, Ember dan High Contrast, 100/125/150% | PASS, diperiksa visual pada sebagian kombinasi |
+| Dialog native pada jendela tersembunyi | PASS: frame, title bar, muat tanpa scroll |
+| Audit capture, network, hook, input injection, tulis disk | PASS, berbasis pencarian kata kunci |
+| `pip check` | PASS |
+| Jendela benar-benar tampil: fokus saat pindah mode, topmost, klik fisik | NOT TESTED, supaya fokus pemilik tidak direbut |
+| Logoff dan shutdown Windows asli | NOT TESTED, hanya handler-nya yang diuji |
+| Screen reader, High Contrast Windows asli, monitor kedua | NOT TESTED |
+
+### Cek manual pemilik
+
+1. Buka OBS, lalu `python -m kaelo.main`. Tulis satu pesan.
+2. Klik **Pandu aku di layar**, lalu Batal. Tidak ada yang berubah.
+3. Ulangi, klik Mulai tanpa centang. Muncul error. Centang, lalu Mulai.
+4. Main hilang, compact muncul di kanan, kotak DEMO di kiri. Klik di dalam kotak mengenai OBS.
+5. Drag compact, lalu Perbesar. Kotak hilang, main kembali dengan pesan tadi dan tulisan Panduan terjeda.
+6. **Kembali ke panduan**. Compact muncul di posisi hasil drag dan kotak tampil lagi.
+7. X pada compact. Main kembali dan Kaelo tetap jalan. X pada main menutup Kaelo.
+8. Taskbar dan Alt+Tab selalu menampilkan satu jendela Kaelo.
+
+## CP2-R.4: Compact Window (22 November 2026)
+
+### Bukti validasi
+
+| Pemeriksaan | Hasil |
+|---|---|
+| `python -m pytest` | PASS, 592 test |
+| Alur mouse saja dan keyboard saja, 5 ukuran | PASS, 80 dari 80 pemeriksaan, offscreen |
+| Render 12 keadaan, Ember dan High Contrast, 100/125/150% | PASS, diperiksa visual. Skala dan palette High Contrast disimulasikan |
+| Style Win32 pada jendela tersembunyi | PASS: topmost, bisa fokus, ada di taskbar, tidak transparan, tanpa Maximize |
+| Hitungan geometri B3 dan layar kecil | PASS, termasuk 700x350 dan 683x336 |
+| Main window dibanding sebelum R.4 | PASS, 84 render identik per piksel |
+| Tutup lewat X, Akhiri, quit, Ctrl+C, masing-masing 50 kali | PASS, 200 exit 0 |
+| Audit capture, network, hook, input injection, kursor global | PASS, berbasis pencarian kata kunci |
+| `pip check` | PASS |
+| Jendela benar-benar tampil: drag, topmost, fokus, klik fisik | NOT TESTED, supaya fokus pemilik tidak direbut |
+| Screen reader, High Contrast Windows asli, monitor kedua | NOT TESTED |
+
+Platform offscreen mengabaikan `WindowDoesNotAcceptFocus`, jadi overlay tampak merebut fokus di uji otomatis. Di Windows asli fokus sudah diuji 480 kali di CP2.
+
+### Isu diketahui
+
+- Gelembung pesan pengguna tanpa batas di High Contrast, sama seperti main window. Untuk R.6.
+- Avatar Kaelo tetap berwarna Ember di High Contrast, sama seperti percakapan R.3. Untuk R.6.
+- Ukuran jendela tidak dihitung ulang jika resolusi berubah selagi compact tampil. Untuk R.6.
+- `BrandMark` tidak dipakai lagi setelah panel CP1 diganti.
+
+### Cek manual pemilik
+
+1. Buka OBS, lalu `python -m kaelo.main --debug-overlay`. Jendela muncul di kanan dan ada di taskbar serta Alt+Tab.
+2. Klik DEBUG. Klik dan scroll di dalam kotak mengenai OBS, jendela Kaelo tetap di atas.
+3. Drag lewat title bar dan lewat baris status. Letakkan di atas highlight: tombolnya tetap bisa diklik.
+4. Tulis pertanyaan, Enter. Jawaban simulasi muncul di bawah langkah.
+5. Jeda, Lanjutkan, Esc, lalu minimize. Highlight hilang setiap kali terjeda.
+6. Perkecil sampai minimum. Semua tombol terlihat.
+7. Akhiri panduan, lalu ulangi dengan X. Highlight hilang dan terminal mencetak `Kaelo ditutup`.
+
+## CP2-R.3: Main Window (22 November 2026)
+
+### Bukti validasi
+
+| Pemeriksaan | Hasil |
+|---|---|
+| `python -m pytest` | PASS, 461 test |
+| Layout 8 ukuran, 4 adegan, Ember dan High Contrast | PASS, offscreen |
+| Kontras piksel teks di atas bola saat pendar maksimum | PASS |
+| Title bar, ikon, tombol native (jendela tersembunyi) | PASS |
+| Tutup aplikasi 200 kali | PASS, semua exit 0 |
+| CPU skala 150%, aktif | Home 26,5% dan percakapan 14,3% dari satu core (PC 12 thread), tanpa biaya komposisi GPU |
+| CPU saat aplikasi lain aktif | 0% |
+| Audit capture, network, hook, kursor global | PASS, berbasis pencarian kata kunci |
+
+### Cek manual pemilik
+
+1. `python -m kaelo.main`. Title bar gelap menyatu, ikon taskbar dua daun.
+2. Gerakkan mouse di jendela. Mata mengikuti, bola bernapas, dan gerakannya halus.
+3. Ketik, Shift+Enter, lalu Enter. Bola meluncur turun, berpikir, lalu tersenyum.
+4. Buka Riwayat dan Pengaturan, kembali dengan Esc.
+5. Klik OBS. Animasi berhenti dan FPS OBS tidak turun.
+6. Resize, maximize, dan Snap Layouts bekerja.
+
+Panel CP1 diganti compact window di R.4. Cek manual CP1 dan CP2 di bawah digantikan daftar R.4, kecuali klik fisik CP2 yang tetap wajib.
+
+## CP2: Visual Overlay (22 November 2026)
+
+### Bukti validasi
+
+| Pemeriksaan | Hasil |
+|---|---|
+| `python -m pytest` | PASS, 164 test, tiga kali berturut-turut |
+| Hit test lintas proses (target Win32 dan Qt), skala 150% | PASS, 63 dari 63 pemeriksaan |
+| Sama, skala 100% (simulasi) | PASS, 63 dari 63 |
+| Sama, skala 125% (simulasi) | Run pertama 61 dari 63. Enam run ulang: tidak ada lagi kegagalan tembus klik |
+| Kontrol negatif | PASS, piksel yang sama memblokir bila flag transparent dicabut |
+| Stress hit test, 658 posisi | PASS, 0 titik terblokir |
+| Fokus saat highlight muncul, 480 kali | PASS, fokus tetap di aplikasi lain |
+| 300 kali tampil, pindah, hapus | PASS, tidak ada kebocoran handle |
+| Tutup dan quit saat highlight aktif, masing-masing 200 kali | PASS, semua exit 0 |
+| Audit capture, network, hook, input injection | PASS, berbasis pencarian kata kunci |
+
+Hit test berarti Windows ditanya window mana yang akan menerima klik. Ini **bukan** klik fisik.
+
+### Bug yang ditemukan dan diperbaiki
+
+- Crash `0xC0000005` sekitar 40% saat aplikasi ditutup, muncul selama CP2 dikerjakan. Penyebabnya lambda yang membuat panel hidup melewati `main()`. Ada regression test, lihat D-008.
+
+### Isu diketahui
+
+- Run pertama 125% punya dua kasus terblokir dan satu run ulang punya satu kegagalan fokus. Penerimanya tidak tercatat. Uji lanjutan menemukan aplikasi lain milik pengguna sedang berebut fokus, jadi diduga gangguan lingkungan, belum terbukti.
+- Highlight belum mengikuti jendela target (CP3 dan CP6).
+- Overlay tidak akan terlihat di atas aplikasi fullscreen eksklusif atau window elevated tertentu. Belum diuji.
+
+### Belum diuji
+
+- Klik dan scroll fisik, OBS asli, drag panel di atas highlight, skala 100% dan 125% dari setting Windows, monitor kedua.
+
+### Cek manual pemilik
+
+1. Buka OBS, lalu jalankan `python -m kaelo.main --debug-overlay`.
+2. Scroll isi panel, klik tombol DEBUG. Sudut oranye dan label muncul di kiri tengah.
+3. Klik, klik kanan, dan scroll di dalam kotak, di garis, dan di label. Semuanya harus mengenai OBS.
+4. Drag panel ke atas highlight. Panel harus di atas dan tombolnya bisa diklik.
+5. Klik Hentikan. Ulangi dengan Esc, minimize panel, dan X. Highlight selalu hilang.
+6. Highlight tidak muncul di taskbar atau Alt+Tab.
+
+### Bukti dari pemilik (screenshot 22 November 2026, 17:38)
+
+| Pemeriksaan | Hasil |
+|---|---|
+| Highlight dan label tampil di atas OBS 32.1.2, bahasa Inggris, 150% | PASS |
+| Panel tetap di atas saat OBS aktif | PASS |
+| Highlight bertahan saat panel tidak fokus, Hentikan aktif | PASS |
+| Klik dan scroll fisik tembus | NOT TESTED: tidak terlihat dari screenshot dan tidak disebut pemilik |
+| Ikon taskbar | FAIL: ikon Python. Diperbaiki di R.2, menunggu cek ulang |
+
+- **CP8:** webcam dan source Video Capture Device sekarang ada. Uji happy path perlu scene kosong atau menangani source duplikat.
+- **CP6:** dock Sources di PC ini ada di kiri dengan tombol + di tepi bawah layar. Jangan asumsikan layout default.
+- **CP9:** screenshot menunjukkan preview pecah, FPS 1, GPU 95%. Saat idle dengan highlight, proses Kaelo 0 detik CPU dan 0 repaint dalam 10 detik (offscreen). Efek komposisi GPU belum diukur, bandingkan dengan Kaelo ditutup.
+
+### Aturan untuk uji berikutnya
+
+Uji yang memunculkan jendela merebut fokus pemilik. Minta izin dan pastikan PC tidak sedang dipakai. Uji otomatis default tetap offscreen.
 
 ## CP1: Desktop app shell (22 November 2026)
 
@@ -41,7 +202,20 @@ Implementasi selesai. Status tetap PARTIAL sampai pemilik mengecek GUI sendiri, 
 - Panah dropdown hilang akibat style sheet Qt. Ada regression test.
 - Divider tidak terlihat pada palette sistem. Ada regression test.
 
+### Revisi desain (22 November 2026)
+
+Scope tetap CP1, tanpa fungsi baru. Aturannya ada di `docs/DESIGN.md`.
+
+| Pemeriksaan | Hasil |
+|---|---|
+| `python -m pytest` | PASS, 115 test, tiga kali berturut-turut |
+| Jendela asli, 10 kali buka dan tutup | 10 exit bersih, 10 berhasil dipindah, 9 langsung memegang fokus |
+| Render 100/125/150% untuk tiga tema | PASS, 100% dan 125% disimulasikan |
+| Ruang baca pada ukuran minimum | Naik dari sekitar 100 px menjadi minimal 150 px |
+
 ### Isu diketahui
+
+- Satu dari 10 uji revisi dibuka tanpa fokus keyboard. Dugaan, belum dibuktikan: Windows membatasi fokus untuk aplikasi yang dibuka dari proses latar.
 
 - Satu dari 16 uji otomatis gagal memindahkan jendela. Saat itu input juga tidak memegang fokus. Tidak berhasil direproduksi dan penyebabnya belum diketahui.
 
@@ -58,7 +232,7 @@ Implementasi selesai. Status tetap PARTIAL sampai pemilik mengecek GUI sendiri, 
 2. Ketik tujuan, lalu tekan Tab dua kali. Fokus terlihat dan kembali ke input.
 3. Klik OBS. Panel tetap di atas dan OBS tetap bisa dipakai.
 4. Drag panel lewat title bar, lalu perkecil. Tombol bawah tetap terlihat dan isi tengah bisa di-scroll.
-5. Ganti mode gelap/terang Windows. Panel ikut berubah.
+5. Ganti mode gelap/terang Windows. Panel dan title bar tetap terang (berubah di R.2, D-009).
 6. Klik X. Terminal mencetak `Kaelo ditutup` tanpa error.
 
 ### Catatan untuk checkpoint berikutnya

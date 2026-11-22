@@ -2,12 +2,13 @@
 
 AI Visual Tutor untuk Windows. Kaelo menyorot tombol yang perlu diklik, dan pengguna tetap melakukan klik sendiri.
 
-> **Status: Experimental, CP1 (kerangka aplikasi).** Panel sudah bisa dibuka dan diisi. Panduan, highlight, screenshot, dan AI belum tersedia.
+> **Status: Experimental, CP2-R.5 (window state).** Chat demo dan simulasi panduan Main → Compact → Main sudah ada. Panduan nyata, screenshot, dan AI belum tersedia.
 
 ## Dokumen
 
 - [PRD.md](PRD.md): spesifikasi produk.
 - [docs/DECISIONS.md](docs/DECISIONS.md): perubahan terhadap PRD. **Jika berbeda dengan PRD, ikuti dokumen ini.**
+- [docs/DESIGN.md](docs/DESIGN.md): design system, dibaca sebelum mengubah UI.
 - [docs/CHECKPOINTS.md](docs/CHECKPOINTS.md): progres dan bukti validasi.
 
 ## Kebutuhan
@@ -37,7 +38,7 @@ python -m pytest
 python -m pip check
 ```
 
-Hasil yang benar: `94 passed` dan `No broken requirements found.`
+Hasil yang benar: `809 passed` dan `No broken requirements found.`
 
 Test tidak membutuhkan API key atau internet, tidak menampilkan jendela, dan tidak mengambil screenshot layar.
 
@@ -50,9 +51,39 @@ $env:PYTHONPATH = "src"
 python -m kaelo.main
 ```
 
-Panel muncul di kanan layar dan tetap di atas jendela lain. Panel bisa dipindah, diperkecil, dan di-minimize. Tutup dengan tombol X atau Ctrl+C di terminal.
+Jendela Kaelo muncul di tengah layar. Enter mengirim, Shift+Enter membuat baris baru, Esc kembali dari Riwayat atau Pengaturan. Jawaban masih simulasi. Tutup dengan tombol X atau Ctrl+C di terminal.
 
-Tema mengikuti setting gelap, terang, dan High Contrast Windows.
+Animasi bola berhenti sendiri saat Kaelo tidak aktif, dan bisa dimatikan di Pengaturan. Tampilan selalu gelap (Ember), kecuali High Contrast Windows aktif.
+
+### Simulasi panduan
+
+Klik **Pandu aku di layar**, centang izin, lalu **Mulai panduan**. Di dalam percakapan tombolnya ada di kanan atas.
+
+| Aksi di compact window | Hasil |
+|---|---|
+| **Jeda**, Esc, atau minimize | Kotak DEMO hilang |
+| **Perbesar** | Panduan terjeda dan jendela utama kembali. Lanjutkan lewat **Kembali ke panduan** |
+| **Akhiri panduan** atau X | Jendela utama kembali dan izin sesi hangus |
+
+X pada jendela utama menutup Kaelo. Panduan masih berhenti di langkah 1 dari 6, dan kotak DEMO bukan posisi tombol asli.
+
+### Menguji klik tembus (DEBUG)
+
+Mode ini hanya membuka compact window, tanpa jendela utama dan izin.
+
+```powershell
+$env:PYTHONPATH = "src"
+python -m kaelo.main --debug-overlay
+```
+
+Klik **DEBUG: tampilkan highlight contoh**. Klik dan scroll di area highlight harus mengenai aplikasi di bawahnya.
+
+| Aksi | Hasil |
+|---|---|
+| **Jeda**, Esc saat jendela fokus, atau minimize | Highlight disembunyikan |
+| **Lanjutkan** | Highlight tampil lagi |
+| **Akhiri panduan** atau X | Highlight dihapus, Kaelo keluar |
+| **Perbesar** | Nonaktif di mode DEBUG |
 
 ## Troubleshooting
 
@@ -71,7 +102,8 @@ Tema mengikuti setting gelap, terang, dan High Contrast Windows.
 
 ## Privasi, biaya, dan batasan
 
-- Versi CP1 tidak mengambil screenshot dan tidak memanggil API, jadi tidak ada biaya.
+- Versi ini tidak mengambil screenshot dan tidak memanggil API, jadi tidak ada biaya.
+- Overlay tidak membaca layar, mouse, atau keyboard. Kaelo tidak memakai hook global.
 - Teks tujuan yang kamu ketik hanya ada di memori dan hilang saat aplikasi ditutup.
 - Provider default adalah `mock`.
 - Gemini baru dipasang di CP5 dan **khusus developer serta pengguna 18+**, mengikuti [terms Gemini API](https://aistudio.google.com/docs/terms).
