@@ -5,6 +5,7 @@ dan selalu ditampilkan berlabel DEMO. Jalur AI nyata di CP5 tidak boleh memakai 
 """
 
 from kaelo.ai.guidance import GuidanceResult, Status, Target
+from kaelo.ai.provider import GuidanceRequest
 
 DEMO_NOTE = "Contoh langkah. AI belum tersambung, jadi Kaelo belum melihat layarmu."
 
@@ -91,10 +92,24 @@ OBS_WEBCAM: tuple[GuidanceResult, ...] = (
 )
 
 
+DEMO_DONE = GuidanceResult(
+    status=Status.COMPLETE,
+    step_id="demo_done",
+    step_title="Demo selesai",
+    instruction="Demo selesai.",
+    why="Kaelo belum memeriksa hasilnya karena AI belum tersambung.",
+    expected_observation="Pengguna menilai sendiri hasilnya.",
+    verification="Tidak ada. Mode demo tidak melihat layar.",
+)
+
+
 class MockProvider:
-    """Sumber langkah tetap. CP5 menambahkan provider yang membaca gambar jendela."""
+    """Sumber langkah tetap, tanpa gambar dan tanpa jaringan."""
 
     is_demo = True
+    needs_image = False
+    supports_back = True
+    label = "Mock (demo)"
 
     def __init__(self, steps: tuple[GuidanceResult, ...] = OBS_WEBCAM) -> None:
         if not steps:
@@ -108,3 +123,8 @@ class MockProvider:
     def step(self, number: int) -> GuidanceResult:
         """Langkah ke-`number`, mulai dari 1."""
         return self._steps[number - 1]
+
+    def analyze(self, request: GuidanceRequest) -> GuidanceResult:
+        if request.step_number > self.total:
+            return DEMO_DONE
+        return self.step(max(1, request.step_number))

@@ -24,8 +24,8 @@ SETTINGS = (
     ("Tampilan", "Tema Ember. High Contrast Windows diikuti otomatis."),
     (
         "Batasan",
-        "Eksperimental. Langkah panduan masih contoh sampai AI tersambung. "
-        "Fitur Gemini nanti khusus developer dan pengguna 18+.",
+        "Eksperimental. Fitur AI (Gemini) hanya untuk pengguna 18 tahun ke atas. "
+        "Chat belum memakai AI, hanya panduan di layar.",
     ),
 )
 
@@ -130,11 +130,16 @@ class SettingsPage(_Page):
         self.column.addWidget(self.animation_switch)
         self.column.addWidget(TextLabel(explanation, "caption"))
 
+        self.values: dict[str, TextLabel] = {}
         for name, value in SETTINGS:
             self.column.addSpacing(Space.M)
             self.column.addWidget(TextLabel(name, "field"))
-            self.column.addWidget(TextLabel(value, "muted"))
+            self.values[name] = TextLabel(value, "muted")
+            self.column.addWidget(self.values[name])
         self.column.addStretch()
+
+    def set_value(self, name: str, value: str) -> None:
+        self.values[name].setText(value)
 
     def focus_target(self) -> QWidget:
         return self.animation_switch

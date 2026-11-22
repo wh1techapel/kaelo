@@ -77,6 +77,8 @@ Sejak CP4 compact adalah mini beranda (arah A, dipilih pemilik). Menggantikan de
 - Status di bawah tombol selalu menyebut DEMO selama AI belum tersambung.
 - Teks berhenti sebelum halo Kaelo (`MESSAGE_CLEARANCE`), seperti percakapan di beranda.
 - Di bawah tinggi 440 judul memakai `step` dan wajah Kaelo disembunyikan, bukan tombol atau status privasi.
+- Mode AI (CP5): tombol menjadi **Sudah kuklik** (`PRIMARY`) dan **Periksa lagi**. Kembali disembunyikan karena AI tidak bisa memutar balik aplikasi. Saat menunggu, Kaelo berpikir dan tombol nonaktif. Langkah pertama tanpa tombol. Error memakai role `error` dengan satu tombol pemulihan. Penghitung permintaan tampil di bawah status.
+- Teks privasi berubah sesuai mode. Mode AI tidak boleh menulis "tidak dikirim".
 
 ## Izin dan panduan terjeda
 

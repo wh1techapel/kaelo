@@ -11,12 +11,16 @@ Alat uji saja: kode aplikasi di src/ tidak boleh menyuntik input.
 
 import ctypes
 import json
+import os
 import subprocess
 import sys
 import threading
 import time
 from ctypes import wintypes
 from pathlib import Path
+
+# Alat uji alur jendela memakai mock: tanpa biaya Gemini, apa pun isi .env pemilik.
+os.environ["KAELO_PROVIDER"] = "mock"
 
 OUT = Path(sys.argv[1])
 OUT.mkdir(parents=True, exist_ok=True)

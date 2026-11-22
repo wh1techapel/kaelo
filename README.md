@@ -2,7 +2,7 @@
 
 AI Visual Tutor untuk Windows. Kaelo menyorot tombol yang perlu diklik, dan pengguna tetap melakukan klik sendiri.
 
-> **Status: Experimental, CP4.** Kaelo bisa memandu di jendela aplikasi apa pun dengan 6 langkah demo, compact window bergaya beranda, dan contoh layar lokal. AI belum tersambung, jadi langkahnya masih contoh.
+> **Status: Experimental, CP5.** Kaelo bisa memandu di jendela aplikasi apa pun. Dengan Gemini, Kaelo melihat jendela pilihanmu dan menandai satu langkah setiap kali. Tanpa key, panduan memakai 6 langkah demo.
 
 ## Dokumen
 
@@ -39,7 +39,7 @@ python -m pytest
 python -m pip check
 ```
 
-Hasil yang benar: `963 passed` dan `No broken requirements found.`
+Hasil yang benar: `1047 passed` dan `No broken requirements found.`
 
 Uji jendela asli dan matriks resolusi dijelaskan di [docs/TESTING.md](docs/TESTING.md).
 
@@ -58,7 +58,19 @@ Jendela Kaelo muncul di tengah layar. Enter mengirim, Shift+Enter membuat baris 
 
 Animasi bola berhenti sendiri saat Kaelo tidak aktif, dan bisa dimatikan di Pengaturan. Tampilan selalu gelap (Ember), kecuali High Contrast Windows aktif.
 
-### Simulasi panduan
+### Menyambungkan Gemini
+
+Khusus pengguna 18 tahun ke atas ([aturan Gemini API](https://aistudio.google.com/docs/terms)).
+
+1. Buat API key di Google AI Studio.
+2. Salin `.env.example` menjadi `.env` di folder project.
+3. Isi `KAELO_PROVIDER=gemini` dan `GEMINI_API_KEY=` dengan key-mu. Jangan tempel key di chat atau commit.
+4. Isi `GEMINI_PAID=true` hanya jika billing aktif. Selama false, dialog izin memperingatkan bahwa paket gratis boleh dipakai Google untuk melatih AI.
+5. Jalankan Kaelo. Header menulis "AI: Gemini (...)". Kalau key kosong, Kaelo memakai demo dan alasannya tertulis di Pengaturan.
+
+Dengan Gemini, compact punya **Sudah kuklik** (Kaelo melihat lagi dan memberi langkah berikutnya) dan **Periksa lagi**. Setiap tekan sekitar Rp25 pada paket berbayar, maksimal 20 permintaan per sesi sebelum Kaelo bertanya.
+
+### Simulasi panduan (tanpa key)
 
 Tulis dulu apa yang membuatmu bingung, lalu klik **Pandu aku di layar**. Pilih jendela aplikasi yang ingin dibantu, centang izin, lalu **Mulai panduan**. Kalau aplikasinya baru dibuka setelah dialog muncul, klik **Muat ulang**.
 
@@ -107,11 +119,11 @@ Klik **DEBUG: tampilkan highlight contoh**. Klik dan scroll di area highlight ha
 
 ## Privasi, biaya, dan batasan
 
-- Versi ini tidak mengambil screenshot dan tidak memanggil API, jadi tidak ada biaya.
+- Tanpa key, Kaelo tidak memanggil API dan tidak ada biaya. Dengan Gemini, gambar jendela pilihanmu dikirim hanya selama panduan, setelah izin per sesi.
 - Overlay tidak membaca layar, mouse, atau keyboard. Kaelo tidak memakai hook global.
 - Teks tujuan yang kamu ketik hanya ada di memori dan hilang saat aplikasi ditutup.
 - Provider default adalah `mock`.
-- Gemini baru dipasang di CP5 dan **khusus developer serta pengguna 18+**, mengikuti [terms Gemini API](https://aistudio.google.com/docs/terms).
+- Gemini **khusus developer serta pengguna 18+**, mengikuti [terms Gemini API](https://aistudio.google.com/docs/terms).
 - Pada paket Gemini gratis, gambar yang dikirim dapat dipakai Google untuk pengembangan produk dan dibaca reviewer manusia. Paket berbayar disarankan.
 - Simpan API key hanya di `.env`. File itu sudah diabaikan Git.
 - Jangan commit screenshot pribadi.

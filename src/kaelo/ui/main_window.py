@@ -26,7 +26,12 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QStackedWidget, QVBoxLayout, QWidget
 
-from kaelo.tutor.demo_replies import WORKFLOW_OVERVIEW, DemoResponder
+from kaelo.tutor.demo_replies import (
+    CHAT_GUIDE_ONLY,
+    NOT_CONNECTED,
+    WORKFLOW_OVERVIEW,
+    DemoResponder,
+)
 from kaelo.tutor.session import Conversation, ConversationSession, Message, Role
 from kaelo.ui.composer import Composer
 from kaelo.ui.conversation_view import SIMULATED_NAME, ConversationView
@@ -58,6 +63,7 @@ GUIDANCE_PAUSED = "Panduan terjeda"
 GUIDE = "Pandu aku di layar"
 BACK_TO_GUIDE = "Kembali ke panduan"
 PRIVACY = "Layar hanya diambil saat kamu minta. Tidak ada data yang dikirim."
+PRIVACY_AI = "Gambar jendela pilihanmu dikirim ke Gemini hanya selama panduan."
 
 LEARN_EXAMPLE = "Bantu tambahkan webcam ke OBS"
 FIX_TEMPLATE = "Aku bingung di aplikasi ini.\nYang terjadi: \nYang sudah aku coba: "
@@ -107,6 +113,7 @@ class MainWindow(QWidget):
         self._scene = Scene.HOME
         self._arranging = False
         self._guidance_active = False
+        self._idle_label = MODE_DEMO
 
         self.setWindowTitle("Kaelo")
         self.setWindowIcon(create_app_icon())
@@ -223,10 +230,29 @@ class MainWindow(QWidget):
 
     # API untuk pemilik window
 
+    def set_ai(self, label: str, problem: str = "", *, paid: bool = False) -> None:
+        """Gemini aktif: header tidak lagi menulis mode demo, chat diarahkan ke panduan."""
+        self._idle_label = f"AI: {label}" if label else MODE_DEMO
+        self.demo_label.setText(self._idle_label)
+        self.responder.default_reply = CHAT_GUIDE_ONLY if label else NOT_CONNECTED
+        self.privacy_status.setText(PRIVACY_AI if label else PRIVACY)
+        if label:
+            privacy = "Gambar jendela pilihanmu dikirim ke Google Gemini hanya selama panduan."
+            if not paid:
+                privacy += " Paket gratis: Google boleh memakainya untuk melatih AI."
+            provider = f"{label}. Dipakai untuk panduan di layar."
+        else:
+            privacy = "Gambar jendela pilihanmu hanya diambil saat kamu minta dan tidak dikirim."
+            provider = "Mock (demo). Tidak ada API yang dipanggil."
+            if problem:
+                provider = f"{provider} Gemini tidak dipakai: {problem}"
+        self.settings.set_value("Provider AI", provider)
+        self.settings.set_value("Privasi", privacy)
+
     def set_guidance_active(self, active: bool) -> None:
         """Aktif di main window selalu berarti terjeda (K5)."""
         self._guidance_active = active
-        self.demo_label.setText(GUIDANCE_PAUSED if active else MODE_DEMO)
+        self.demo_label.setText(GUIDANCE_PAUSED if active else self._idle_label)
         self.guide_button.setText(BACK_TO_GUIDE if active else GUIDE)
         set_variant(self.guide_button, ButtonVariant.PRIMARY if active else ButtonVariant.GHOST)
         self.end_guidance_button.setVisible(active)

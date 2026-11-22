@@ -23,7 +23,7 @@ def main() -> int:
     # Path relatif: tanda ':' pada drive Windows memutus parameter platform Qt.
     config = Path("debug/qa-screen.json")
     config.parent.mkdir(exist_ok=True)
-    env = dict(os.environ, PYTHONPATH="src")
+    env = dict(os.environ, PYTHONPATH="src", KAELO_PROVIDER="mock")  # tanpa biaya Gemini
     env["QT_QPA_FONTDIR"] = str(Path(os.environ.get("SystemRoot", r"C:\Windows")) / "Fonts")
     env["QT_QPA_PLATFORM"] = f"offscreen:configfile={config.as_posix()}"
 

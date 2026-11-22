@@ -29,7 +29,7 @@ from PySide6.QtGui import (
 from PySide6.QtWidgets import QHBoxLayout, QPushButton, QVBoxLayout, QWidget
 
 from kaelo.screen.capture import Snapshot
-from kaelo.tutor.demo_replies import STEP_QUESTION_REPLY, DemoResponder
+from kaelo.tutor.demo_replies import STEP_QUESTION_AI, STEP_QUESTION_REPLY, DemoResponder
 from kaelo.tutor.session import Conversation, ConversationSession, Message, Role
 from kaelo.ui.composer import Composer
 from kaelo.ui.conversation_view import SIMULATED_NAME, ConversationView
@@ -85,11 +85,25 @@ RESUME_HELP = "Lanjutkan dari langkah ini."
 NEXT_HELP = "Pindah ke langkah berikutnya setelah kamu klik."
 LAST_HELP = "Tandai demo selesai."
 FINISH_HELP = "Tutup panduan dan kembali ke jendela utama."
+WAITING_AI = "Kaelo menunggu kamu klik. Setelah itu tekan Sudah kuklik."
+ANALYZING = "Kaelo sedang melihat jendelamu..."
+FIRST_LOOK = "Kaelo sedang melihat jendelamu"
+FIRST_LOOK_DETAIL = "Biasanya hanya beberapa detik. Jangan klik dulu."
+COMPLETED_AI = "Selesai"
+COMPLETED_AI_DETAIL = "Kaelo melihat tujuanmu sudah tercapai. Periksa juga hasilnya sendiri."
+CLICKED = "Sudah kuklik"
+CLICKED_HELP = "Kaelo melihat jendelamu lagi dan memberi langkah berikutnya."
+RECHECK = "Periksa lagi"
+RECHECK_HELP = "Minta Kaelo melihat jendelamu lagi tanpa pindah langkah."
+RETRY = "Coba lagi"
+ALLOW_MORE = "Lanjutkan"
 END_HELP = "Hapus highlight dan tutup panduan. Percakapan tidak dihapus."
 EXPAND_UNAVAILABLE = "Perbesar belum tersedia di mode DEBUG."
 ASK_PLACEHOLDER = "Tanya Kaelo soal langkah ini..."
 # Satu baris pada lebar minimum 300, supaya area baca layar pendek tidak berkurang.
 PRIVACY = "Layar diambil saat diminta, tidak dikirim."
+# Mode AI: gambar memang dikirim. Tetap satu baris pada lebar 300.
+PRIVACY_AI = "Gambar jendela dikirim ke Gemini saat panduan."
 
 
 def fit_to_screen(area: QRect, preferred: QSize, frame: QSize) -> QSize:
@@ -152,6 +166,7 @@ class CompactWindow(QWidget):
     next_requested = Signal()
     back_requested = Signal()
     restart_requested = Signal()
+    retry_requested = Signal()
 
     def __init__(self, session: ConversationSession, responder: DemoResponder) -> None:
         super().__init__(None, WINDOW_FLAGS)
@@ -161,8 +176,13 @@ class CompactWindow(QWidget):
         self._has_step = False
         self._paused = False
         self._completed = False
+        self._analyzing = False
+        self._error = ""
+        self._error_is_limit = False
+        self._ai = False
+        self._can_go_back = True
         self._number = 0
-        self._total = 0
+        self._total: int | None = 0
         self.demo_button: QPushButton | None = None
 
         self.setWindowTitle("Kaelo")
@@ -203,16 +223,33 @@ class CompactWindow(QWidget):
 
     # API untuk pemilik window
 
-    def set_step(self, number: int, total: int, instruction: str, detail: str = "") -> None:
-        total = max(1, total)
-        number = min(max(1, number), total)
+    def set_mode(self, *, ai: bool, can_go_back: bool) -> None:
+        """AI: Sudah kuklik dan Periksa lagi. Demo: Lanjut, Kembali, Ulangi."""
+        self._ai = ai
+        self._can_go_back = can_go_back
+        self.usage_label.setVisible(ai)
+        self.privacy_status.setText(PRIVACY_AI if ai else PRIVACY)
+        self._refresh_state()
+
+    def set_step(
+        self, number: int, total: int | None, instruction: str, detail: str = ""
+    ) -> None:
+        number = max(1, number)
+        if total is not None:
+            total = max(1, total)
+            number = min(number, total)
         changed = (number, total) != (self._number, self._total) or self._completed
         self._has_step = True
         self._completed = False
+        self._error = ""
         self._number, self._total = number, total
-        self.progress_label.setText(f"Langkah {number} dari {total}")
-        self.progress.set_step(number, total)
-        self.progress.show()
+        if total is None:
+            self.progress_label.setText(f"Langkah {number}")
+            self.progress.hide()  # AI tidak tahu berapa langkah lagi
+        else:
+            self.progress_label.setText(f"Langkah {number} dari {total}")
+            self.progress.set_step(number, total)
+            self.progress.show()
         self.step_title.setText(instruction)
         self.step_detail.setText(detail)
         self.step_detail.setVisible(bool(detail))
@@ -235,19 +272,53 @@ class CompactWindow(QWidget):
         self.status_label.show()
         self._announce(text)
 
-    def show_completed(self) -> None:
+    def show_completed(self, *, verified: bool = False, evidence: str = "") -> None:
+        """`verified`: AI melihat buktinya. Tanpa itu (demo) Kaelo tidak mengaku berhasil."""
         self._completed = True
         self._paused = False
-        self.progress_label.setText(COMPLETED)
-        self.progress.set_step(self._total, self._total)
-        self.step_title.setText(COMPLETED)
-        self.step_detail.setText(COMPLETED_DETAIL)
+        self._error = ""
+        title = COMPLETED_AI if verified else COMPLETED
+        detail = (evidence or COMPLETED_AI_DETAIL) if verified else COMPLETED_DETAIL
+        self.progress_label.setText(title)
+        if self._total:
+            self.progress.set_step(self._total, self._total)
+        self.step_title.setText(title)
+        self.step_detail.setText(detail)
         self.step_detail.show()
         self._refresh_state()
         self.conversation.scroll_to_top()
         self.orb.set_mood(Mood.HAPPY)
-        self._announce(f"{COMPLETED}. {COMPLETED_DETAIL}")
+        self._announce(f"{title}. {detail}")
         self.next_button.setFocus()
+
+    def set_analyzing(self, analyzing: bool) -> None:
+        if analyzing == self._analyzing:
+            return
+        self._analyzing = analyzing
+        if analyzing:
+            self._error = ""
+            self.orb.set_mood(Mood.THINKING)
+            if not self._has_step:
+                self.progress_label.setText("Langkah 1")
+                self.step_title.setText(FIRST_LOOK)
+                self.step_detail.setText(FIRST_LOOK_DETAIL)
+                self.step_detail.show()
+        self._refresh_state()
+        if analyzing:
+            self._announce(ANALYZING)
+
+    def show_error(self, text: str, limit: bool = False) -> None:
+        """Gagal mendapat langkah. Satu tombol pemulihan, tanpa coba ulang otomatis."""
+        self._error = text
+        self._error_is_limit = limit
+        self._analyzing = False
+        self.orb.set_mood(Mood.IDLE)
+        self._refresh_state()
+        self._announce(text)
+        self.next_button.setFocus()
+
+    def set_usage(self, used: int, allowed: int) -> None:
+        self.usage_label.setText(f"Permintaan AI: {used} dari {allowed} untuk sesi ini")
 
     def set_capture_available(self, available: bool) -> None:
         """Hanya saat ada jendela target yang diizinkan. Mode DEBUG tidak punya target."""
@@ -389,6 +460,8 @@ class CompactWindow(QWidget):
 
         self.status_label = TextLabel(NO_STEP_DETAIL, "caption")
         self.status_label.hide()
+        self.usage_label = TextLabel("", "caption")
+        self.usage_label.hide()
 
         self.snapshot = SnapshotPanel()
         self.snapshot.capture_requested.connect(self.capture_requested)
@@ -398,6 +471,7 @@ class CompactWindow(QWidget):
         column.addWidget(self.step_detail)
         column.addWidget(self._nav)
         column.addWidget(self.status_label)
+        column.addWidget(self.usage_label)
         column.addWidget(self.snapshot)
         return lead
 
@@ -442,7 +516,7 @@ class CompactWindow(QWidget):
         if conversation is None:
             return
         self.composer.clear()
-        self.responder.respond(conversation, STEP_QUESTION_REPLY)
+        self.responder.respond(conversation, STEP_QUESTION_AI if self._ai else STEP_QUESTION_REPLY)
         self.composer.edit.setFocus()
 
     def _request_pause_or_resume(self) -> None:
@@ -452,43 +526,72 @@ class CompactWindow(QWidget):
             self.pause_requested.emit()
 
     def _next_or_finish(self) -> None:
-        if self._completed:
+        if self._error:
+            self.retry_requested.emit()
+        elif self._completed:
             self.close()
         else:
             self.next_requested.emit()
 
     def _refresh_state(self) -> None:
-        stepping = self._has_step and not self._completed
-        paused = stepping and self._paused
-        last = stepping and self._number >= self._total
+        failed = bool(self._error)
+        busy = self._analyzing
+        stepping = self._has_step and not self._completed and not failed
+        paused = stepping and self._paused and not busy
+        last = stepping and self._total is not None and self._number >= self._total
 
         self.pause_button.setText("Lanjutkan" if paused else "Jeda")
-        self.pause_button.setEnabled(stepping)
+        self.pause_button.setEnabled(stepping and not busy)
         self.pause_button.setAccessibleDescription(RESUME_HELP if paused else PAUSE_HELP)
         # Satu PRIMARY per layar: saat terjeda, Lanjutkan yang paling penting.
         set_variant(self.pause_button, ButtonVariant.PRIMARY if paused else ButtonVariant.GHOST)
         set_variant(self.next_button, ButtonVariant.SECONDARY if paused else ButtonVariant.PRIMARY)
 
-        if self._completed:
+        if failed:
+            self.next_button.setText(ALLOW_MORE if self._error_is_limit else RETRY)
+            self.next_button.setAccessibleDescription(self._error)
+        elif self._completed:
             self.next_button.setText("Selesai")
             self.next_button.setAccessibleDescription(FINISH_HELP)
+        elif self._ai:
+            self.next_button.setText(CLICKED)
+            self.next_button.setAccessibleDescription(CLICKED_HELP)
         else:
             self.next_button.setText("Selesai" if last else "Lanjut")
             self.next_button.setAccessibleDescription(LAST_HELP if last else NEXT_HELP)
-        self.back_button.setEnabled(self._completed or self._number > 1)
+        self.next_button.setEnabled(not busy)
+
+        self.restart_button.setText(RECHECK if self._ai else "Ulangi")
+        self.restart_button.setAccessibleDescription(
+            RECHECK_HELP if self._ai else "Mulai lagi dari langkah 1."
+        )
+        self.restart_button.setVisible(not failed)
+        self.restart_button.setEnabled(not busy)
+        self.back_button.setVisible(self._can_go_back and not failed)
+        self.back_button.setEnabled(not busy and (self._completed or self._number > 1))
         self.back_button.setAccessibleDescription(
             "Kembali ke langkah sebelumnya." if self.back_button.isEnabled() else "Ini langkah pertama."
         )
-        self._nav.setVisible(self._has_step and self.demo_button is None)
+        # Sebelum langkah pertama tidak ada yang bisa ditekan selain Coba lagi.
+        showing = self._has_step or failed
+        self._nav.setVisible(showing and self.demo_button is None)
 
-        if self._completed:
-            status = DEMO_NOTE
+        demo = "" if self._ai else f" {DEMO_NOTE}"
+        if failed:
+            status = self._error
+        elif busy:
+            status = ANALYZING if self._has_step else ""  # judulnya sudah mengatakannya
+        elif self._completed:
+            status = DEMO_NOTE if not self._ai else ""
         elif paused:
-            status = f"{PAUSED} {DEMO_NOTE}"
+            status = f"{PAUSED}{demo}"
         elif stepping:
-            status = f"{WAITING} {DEMO_NOTE}"
+            status = WAITING_AI if self._ai else f"{WAITING}{demo}"
         else:
             status = ""
+        self.status_label.setProperty("role", "error" if failed else "caption")
+        self.status_label.style().unpolish(self.status_label)
+        self.status_label.style().polish(self.status_label)
         self.status_label.setText(status)
         self.status_label.setVisible(bool(status))
 

@@ -62,6 +62,6 @@ class GuidanceResult(BaseModel):
         # PRD §8.2: selesai tanpa bukti yang diamati harus menjadi verify.
         if self.status is Status.COMPLETE and not self.verification:
             raise ValueError("status complete wajib punya verification")
-        if self.status in (Status.GUIDE, Status.VERIFY) and self.target is None:
-            raise ValueError("langkah yang menyorot wajib punya target")
+        if self.status is Status.GUIDE and self.target is None:
+            raise ValueError("langkah guide wajib punya target")
         return self

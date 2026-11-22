@@ -12,7 +12,7 @@ Status: `PASS`, `PARTIAL`, `BLOCKED`, atau `NOT STARTED`.
 | CP2-R | UI/UX redesign & window transition | PARTIAL: R.1 sampai R.6 selesai, menunggu cek manual pemilik | K1 sampai K5 dan D-012 disetujui |
 | CP3 | Target window & screenshot | PARTIAL: implementasi dan uji otomatis selesai, menunggu cek manual | D-013 disetujui |
 | CP4 | Kaelo umum, compact baru, demo langkah | PARTIAL: implementasi dan uji otomatis selesai, menunggu cek manual | D-014 dan arah A disetujui |
-| CP5 | Gemini Vision provider | NOT STARTED | - |
+| CP5 | Gemini Vision provider | PARTIAL: implementasi dan uji selesai, menunggu cek manual dan klik fisik CP2-R | D-015 disetujui |
 | CP6 | Grounding & koordinat | NOT STARTED | - |
 | CP7 | Adaptive loop | NOT STARTED | - |
 | CP8 | Verification & recovery | NOT STARTED | - |
@@ -22,6 +22,47 @@ Status: `PASS`, `PARTIAL`, `BLOCKED`, atau `NOT STARTED`.
 ## CP2-R: posisi terakhir (22 November 2026)
 
 Baca `docs/CP2-R.md` dan `docs/TESTING.md` sebelum bekerja. CP2 dan R.2 sampai R.6 sudah dibangun dan diuji otomatis, termasuk di jendela asli. Sisanya cek manual pemilik di bawah. Harness **belum ada**. State panduan mock ada di `tutor/controller.py`, percakapan di `tutor/session.py`. Klik fisik menembus overlay belum dikonfirmasi pemilik: wajib PASS sebelum CP5 (PRD CP2: critical). CP3 dimulai lebih dulu atas persetujuan pemilik (D-013).
+
+## CP5: Gemini Vision provider (22 November 2026)
+
+Keputusan ada di D-015, cara uji di `docs/TESTING.md`.
+
+### Bukti validasi
+
+| Pemeriksaan | Hasil |
+|---|---|
+| `python -m pytest` | PASS, 1047 test, tanpa jaringan dan tanpa key |
+| Pemeriksa jawaban: kotak salah, JSON rusak, status tanpa bukti, teks terlalu panjang | PASS |
+| Jenis error: key salah, kuota, model, jaringan, timeout, server, diblokir | PASS, dengan client palsu |
+| Worker latar: tidak di thread GUI, satu permintaan, jawaban setelah Akhiri dibuang | PASS |
+| Alur AI lewat coordinator: berpikir, langkah, Sudah kuklik, Periksa lagi, error, batas, selesai | PASS, 16 test |
+| Uji jendela asli (mock) dan matriks resolusi setelah perubahan | PASS, 91 dari 91 dan 306 dari 306 |
+| Gemini sungguhan, OBS 32.1.2, paket gratis, 3 permintaan | PASS: 3 jawaban valid, 2 sampai 10 detik, gambar 1600x900 69 KB |
+| Ketepatan kotak Gemini pada tombol OBS | NOT TESTED: gambar bertanda tidak disimpan, perlu dicek di aplikasi |
+| Aplikasi lengkap dengan Gemini oleh pemilik | NOT TESTED |
+| Klik mouse fisik CP2-R | NOT TESTED, CP5 belum boleh ditandai PASS |
+
+### Temuan dari uji Gemini sungguhan
+
+- Langkah 3 menyarankan Start Recording, padahal tujuan hanya menambah webcam. Aturan AI ditambah: tetap di dalam tujuan, cek dulu apakah tujuan sudah tercapai, dan Periksa lagi mengulang langkah yang sama. Belum diuji ulang ke Gemini supaya tidak memakai kuota tanpa izin.
+- Permintaan pertama 10 detik, berikutnya 2 sampai 7 detik. Batas 30 detik cukup.
+
+### Isu diketahui
+
+- Highlight belum mengikuti jendela yang dipindah selama satu langkah (CP6).
+- Ketepatan kotak belum diukur. Mengukur dan memperbaikinya adalah CP6.
+- Kaelo belum mendeteksi perubahan layar sendiri. Pengguna menekan Sudah kuklik (CP7).
+- Chat belum memakai AI.
+
+### Cek manual pemilik
+
+1. Pastikan `.env` berisi `KAELO_PROVIDER=gemini` dan key-mu. Jalankan `python -m kaelo.main`. Header menulis "AI: Gemini".
+2. Di chat tulis tujuanmu, misalnya "Bantu aku tambah webcam di OBS". Klik **Pandu aku di layar**.
+3. Dialog menyebut gambar dikirim ke Gemini, peringatan paket gratis, dan syarat 18+. Pilih OBS, centang, Mulai.
+4. Compact menulis "Kaelo sedang melihat jendelamu", lalu langkah pertama dengan kotak berlabel nomor. Cek apakah kotaknya tepat di tombol.
+5. Klik tombolnya di OBS, lalu **Sudah kuklik**. Kaelo memberi langkah berikutnya.
+6. Matikan Wi-Fi sebentar, tekan **Periksa lagi**. Muncul pesan jaringan dan tombol Coba lagi. Nyalakan lagi, Coba lagi.
+7. Akhiri. Jendela utama menampilkan ringkasan.
 
 ## CP4: Kaelo umum, compact baru, demo langkah (22 November 2026)
 

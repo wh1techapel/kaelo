@@ -135,3 +135,16 @@
 - **CP4:** menjadi Kaelo umum: pilih jendela apa pun, tujuan dari ketikan, langkah tiruan berlabel DEMO dengan Lanjut, Kembali, Ulangi, Selesai, dan teks yang tidak lagi menyebut OBS sebagai satu-satunya target. Prioritas pemilik: compact window disamakan karakternya dengan beranda.
 - **Prioritas:** aplikasi jadi dulu, API belakangan. Gemini masuk CP5 dan suara ElevenLabs sesudah MVP.
 - **Tetap:** pengecualian capture sesaat, penolakan bila jendela tertutup aplikasi lain, gambar hanya di memori (D-013).
+
+## D-015: Gemini Vision (CP5)
+
+- **Tanggal:** 22 November 2026
+- **Dasar:** jawaban pemilik sebelum CP5: usia 18+, model `gemini-3.5-flash-lite`, CP5 dikerjakan sebelum cek mouse fisik CP2-R. Pemilik sempat memilih paket berbayar, lalu menyatakan masih memakai paket gratis saat uji.
+- **Library:** `google-genai` 3.3.0 (rilis 3.6.1 baru 3 hari, D-004). Panggilan lewat `models.generate_content` dengan `response_json_schema`, satu percobaan tanpa coba ulang otomatis, batas waktu 30 detik.
+- **Yang dikirim:** gambar jendela pilihan (diperkecil maksimal 1600 px, JPEG, hanya di memori), tujuan dari chat, nama proses aplikasi, nomor langkah, alasan permintaan, dan maksimal 5 instruksi sebelumnya. Judul jendela tidak dikirim.
+- **Kotak:** Gemini menjawab `box_2d` = [atas, kiri, bawah, kanan] 0..1000, diubah ke format Kaelo. Kotak tidak masuk akal dibuang dan langkahnya menjadi `uncertain` tanpa highlight. `complete` tanpa bukti menjadi `verify`.
+- **Alur:** controller punya state ANALYZING dan ERROR. Tombol AI: Sudah kuklik, Periksa lagi. Kembali hanya untuk mock. Worker latar membuang jawaban setelah Akhiri.
+- **Biaya:** maksimal 20 permintaan per sesi (`KAELO_MAX_AI_REQUESTS`). Setelah itu pengguna yang memutuskan lanjut.
+- **Paket gratis:** Kaelo tidak bisa memeriksa paket API. `GEMINI_PAID` di `.env` dinyatakan pemilik, default false. Selama false, dialog izin memperingatkan bahwa Google boleh memakai gambar untuk melatih AI dan petugasnya bisa melihatnya.
+- **Mock:** tetap ada untuk test dan bila key kosong, dengan alasan tertulis di Pengaturan. Test dan alat uji jendela selalu memaksa mock, apa pun isi `.env`.
+- **Chat:** belum memakai AI. Saat Gemini aktif, chat mengarahkan ke panduan di layar.

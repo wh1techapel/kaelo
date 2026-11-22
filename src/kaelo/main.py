@@ -74,6 +74,9 @@ def main() -> int:
 def _open_kaelo(app: "QApplication") -> tuple[list["QObject"], Callable[[], None]]:
     from PySide6.QtCore import Qt
 
+    from kaelo.ai.mock_provider import MockProvider
+    from kaelo.ai.provider import AIError
+    from kaelo.config import REQUEST_TIMEOUT_S, load_settings
     from kaelo.screen.capture import CaptureService, DisplayAffinityShield, MssGrabber
     from kaelo.screen.windows import Win32Windows
     from kaelo.tutor.controller import GuidanceController
@@ -86,7 +89,24 @@ def _open_kaelo(app: "QApplication") -> tuple[list["QObject"], Callable[[], None
 
     session = ConversationSession()
     responder = DemoResponder(session)
-    controller = GuidanceController()
+    settings = load_settings()
+    provider = MockProvider()
+    if settings.uses_ai:
+        from kaelo.ai.gemini_provider import GeminiProvider
+
+        try:
+            provider = GeminiProvider(
+                settings.gemini_api_key,
+                settings.gemini_model,
+                REQUEST_TIMEOUT_S,
+                paid=settings.gemini_paid,
+            )
+        except AIError:
+            logger.warning("Gemini tidak bisa dipakai, memakai mock")
+    elif settings.problem:
+        logger.warning("Memakai mock: %s", settings.problem)
+    logger.info("Provider: %s", provider.label)
+    controller = GuidanceController(provider, settings.max_requests)
     main_window = MainWindow(session, responder)
     compact = CompactWindow(session, responder)
     overlay = OverlayWindow()
@@ -111,6 +131,10 @@ def _open_kaelo(app: "QApplication") -> tuple[list["QObject"], Callable[[], None
         coordinator.prepare_for_logoff, Qt.ConnectionType.DirectConnection
     )
     app.applicationStateChanged.connect(coordinator.on_application_state)
+    if provider.is_demo:
+        main_window.set_ai("", settings.problem)
+    else:
+        main_window.set_ai(provider.label, paid=settings.gemini_paid)
     main_window.show_centered()
     # Yang mendengarkan dihancurkan sebelum yang didengarkan.
     owned = [coordinator, overlay, compact, main_window, controller, session]

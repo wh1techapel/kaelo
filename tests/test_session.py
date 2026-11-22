@@ -5,6 +5,7 @@ from collections.abc import Iterator
 import pytest
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
+from waiting import wait_until
 
 from kaelo.tutor.demo_replies import NOT_CONNECTED, WORKFLOW_OVERVIEW, DemoResponder
 from kaelo.tutor.session import MAX_MESSAGE_LENGTH, ConversationSession, Role
@@ -83,7 +84,8 @@ def test_reply_goes_to_the_conversation_that_asked(session: ConversationSession)
     session.start_new()
     other = session.send("Percakapan baru")
 
-    QTest.qWait(120)
+    # Menunggu kondisi, bukan waktu tetap: saat PC sibuk timer bisa telat.
+    assert wait_until(lambda: len(asked.messages) == 2, 3000)
 
     assert [m.text for m in asked.messages] == ["Pertanyaan lama", NOT_CONNECTED]
     assert [m.text for m in other.messages] == ["Percakapan baru"]

@@ -1,4 +1,4 @@
-"""Izin per sesi sebelum panduan demo (FR-03, PRD §6.1).
+"""Izin per sesi sebelum panduan (FR-03, PRD §6.1, §11.1).
 
 Memakai open(), bukan exec(): tanpa event loop bersarang, sehingga menutup Kaelo saat
 dialog terbuka tetap aman.
@@ -38,6 +38,7 @@ WHAT_HAPPENS = (
     "yang sebenarnya."
 )
 NO_GOAL = "Belum ditulis. Demo memakai contoh menambahkan webcam di OBS."
+NO_GOAL_AI = "Belum ditulis. Tulis dulu di chat supaya Kaelo tahu yang kamu butuhkan."
 TARGET_HELP = "Jendela yang ingin kamu dibantu. Judulnya hanya dibaca di komputer ini."
 NO_TARGET = "Tidak ada jendela aplikasi yang terbuka"
 TARGET_MISSING = "Buka aplikasi yang ingin dibantu, lalu klik Muat ulang."
@@ -55,6 +56,25 @@ PRIVACY_LATER = (
     "izin akan diminta lagi."
 )
 AGREE = "Aku setuju untuk sesi demo ini"
+TITLE_AI = "Mulai panduan?"
+WHAT_HAPPENS_AI = (
+    "Kaelo mengecil ke kanan layar, melihat jendela pilihanmu, lalu menandai satu langkah "
+    "setiap kali. Kamu yang klik."
+)
+PRIVACY_AI = (
+    "Gambar jendela ini dikirim ke Google {label} saat panduan mulai dan setiap kamu "
+    "menekan Sudah kuklik atau Periksa lagi. Gambarnya tidak disimpan di komputer ini."
+)
+PRIVACY_AI_LATER = (
+    "Dengan paket berbayar Gemini API, Google tidak memakai gambarnya untuk melatih AI. "
+    "Pastikan billing di Google AI Studio aktif."
+)
+PRIVACY_AI_FREE = (
+    "Kamu memakai paket gratis Gemini API: Google boleh memakai gambar ini untuk melatih AI "
+    "dan petugasnya bisa melihatnya. Jangan pilih jendela berisi data pribadi."
+)
+AGE_NOTE = "Fitur AI hanya untuk pengguna 18 tahun ke atas, sesuai aturan Gemini API."
+AGREE_AI = "Aku 18 tahun ke atas dan setuju untuk sesi ini"
 AGREE_HELP = "Izin hanya berlaku sampai panduan diakhiri."
 AGREE_MISSING = "Centang persetujuan dulu untuk memulai."
 
@@ -76,13 +96,21 @@ def dialog_geometry(
 class ConsentDialog(QDialog):
     """Selalu mulai tanpa centang. Izin sesi lalu tidak pernah dipakai ulang."""
 
-    def __init__(self, owner: QWidget, find_targets: Callable[[], list[TargetWindow]]) -> None:
+    def __init__(
+        self,
+        owner: QWidget,
+        find_targets: Callable[[], list[TargetWindow]],
+        ai_label: str = "",
+        ai_paid: bool = False,
+    ) -> None:
         super().__init__(owner)
+        self._ai_label = ai_label
+        self._ai_paid = ai_paid
         self._find_targets = find_targets
         self._targets: list[TargetWindow] = []
         self.setWindowTitle("Izin panduan Kaelo")
         self.setWindowModality(Qt.WindowModality.WindowModal)
-        self.setAccessibleDescription(f"{WHAT_HAPPENS} {PRIVACY_NOW}")
+        self.setAccessibleDescription(f"{self._what_happens()} {self._privacy_now()}")
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -104,7 +132,7 @@ class ConsentDialog(QDialog):
         self.start_button.clicked.connect(self._try_start)
 
     def ask(self, goal: str = "") -> None:
-        self.goal.setText(goal or NO_GOAL)
+        self.goal.setText(goal or (NO_GOAL_AI if self._ai_label else NO_GOAL))
         self.goal.setProperty("role", "" if goal else "muted")
         self.goal.style().unpolish(self.goal)
         self.goal.style().polish(self.goal)
@@ -148,8 +176,8 @@ class ConsentDialog(QDialog):
         column.setContentsMargins(Space.XL, Space.XL, Space.XL, Space.L)
         column.setSpacing(Space.XS)
 
-        column.addWidget(TextLabel(TITLE, "step"))
-        column.addWidget(TextLabel(WHAT_HAPPENS, "muted"))
+        column.addWidget(TextLabel(TITLE_AI if self._ai_label else TITLE, "step"))
+        column.addWidget(TextLabel(self._what_happens(), "muted"))
         column.addSpacing(Space.L)
 
         column.addWidget(TextLabel("Tujuan", "field"))
@@ -185,12 +213,20 @@ class ConsentDialog(QDialog):
         column.addSpacing(Space.M)
 
         column.addWidget(TextLabel("Privasi", "field"))
-        column.addWidget(TextLabel(PRIVACY_NOW, "privacy"))
-        column.addWidget(TextLabel(PRIVACY_LATER, "caption"))
+        column.addWidget(TextLabel(self._privacy_now(), "privacy"))
+        if not self._ai_label:
+            later = TextLabel(PRIVACY_LATER, "caption")
+        elif self._ai_paid:
+            later = TextLabel(PRIVACY_AI_LATER, "caption")
+        else:
+            later = TextLabel(PRIVACY_AI_FREE, "error")  # risiko nyata, jangan disamarkan
+        column.addWidget(later)
         column.addWidget(TextLabel(SENSITIVE, "caption"))
+        if self._ai_label:
+            column.addWidget(TextLabel(AGE_NOTE, "caption"))
         column.addSpacing(Space.M)
 
-        self.agree = QCheckBox(AGREE)
+        self.agree = QCheckBox(AGREE_AI if self._ai_label else AGREE)
         self.agree.setMinimumHeight(ControlHeight.NORMAL)
         self.agree.setAccessibleDescription(AGREE_HELP)
         column.addWidget(self.agree)
@@ -202,6 +238,12 @@ class ConsentDialog(QDialog):
 
         body.set_content(self._page)
         return body
+
+    def _what_happens(self) -> str:
+        return WHAT_HAPPENS_AI if self._ai_label else WHAT_HAPPENS
+
+    def _privacy_now(self) -> str:
+        return PRIVACY_AI.format(label=self._ai_label) if self._ai_label else PRIVACY_NOW
 
     def _build_footer(self) -> QFrame:
         footer = QFrame()

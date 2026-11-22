@@ -1,14 +1,15 @@
-"""Penghubung controller, main window, compact window, dan overlay.
+"""Penghubung controller, main window, compact window, overlay, dan provider AI.
 
 Aturan lifecycle (docs/CP2-R.md):
 
 - Tepat satu dari main dan compact terlihat. Tujuan ditampilkan dulu, baru asal di-hide.
 - Highlight hanya ada saat WAITING_FOR_USER, yang selalu berarti compact. Letaknya di
-  dalam jendela pilihan pengguna, dari kotak langkah (CP4: perkiraan berlabel DEMO).
+  dalam jendela pilihan pengguna, dari kotak langkah.
 - X pada compact berarti Akhiri panduan. X pada main berarti keluar.
 - Qt tidak keluar sendiri. Hanya `shutdown` yang mengakhiri aplikasi.
-- Gambar OBS hanya diambil atas permintaan pengguna selama sesi berizin, dan dibuang
-  saat sesi berakhir.
+- Gambar jendela hanya diambil selama sesi berizin: atas permintaan (contoh layar) dan
+  setiap kali langkah diminta dari AI. Highlight sudah hilang saat gambar diambil.
+- Gemini berjalan di thread latar (ai/worker.py). Jawaban setelah Akhiri dibuang.
 """
 
 from collections.abc import Callable
@@ -16,6 +17,10 @@ from collections.abc import Callable
 from PySide6.QtCore import QObject, Qt
 from PySide6.QtWidgets import QApplication
 
+from kaelo.ai.gemini_provider import encode_for_ai
+from kaelo.ai.guidance import Status
+from kaelo.ai.provider import AIError, ErrorKind, GuidanceRequest
+from kaelo.ai.worker import GuidanceWorker
 from kaelo.screen.capture import CaptureFailure, CaptureService
 from kaelo.screen.coordinates import bbox_to_physical, physical_to_logical
 from kaelo.screen.windows import Problem, WindowSystem
@@ -50,14 +55,44 @@ NO_HIGHLIGHT = {
     Problem.HIDDEN: "Jendela pilihanmu tidak terlihat. Tampilkan dulu, lalu klik Lanjutkan.",
 }
 HIGHLIGHT_FAILED = "Kotak tidak bisa ditampilkan di posisi ini. Geser jendelanya, lalu Lanjutkan."
+NO_TARGET_NOTICE = "Kaelo tidak yakin letaknya, jadi tidak ada kotak. Ikuti petunjuk di atas."
+
+AI_ERRORS = {
+    ErrorKind.NO_KEY: "Key Gemini belum diisi. Isi GEMINI_API_KEY di file .env.",
+    ErrorKind.BAD_KEY: "Key Gemini ditolak. Periksa GEMINI_API_KEY di file .env.",
+    ErrorKind.QUOTA: "Kuota atau batas kecepatan Gemini habis. Tunggu sebentar, lalu coba lagi.",
+    ErrorKind.MODEL: "Model Gemini tidak ditemukan. Periksa GEMINI_MODEL di file .env.",
+    ErrorKind.NETWORK: "Tidak bisa terhubung ke Gemini. Periksa internet, lalu coba lagi.",
+    ErrorKind.TIMEOUT: "Gemini tidak menjawab dalam 30 detik. Coba lagi.",
+    ErrorKind.SERVER: "Server Gemini sedang bermasalah. Coba lagi sebentar lagi.",
+    ErrorKind.BLOCKED: "Gemini menolak membaca gambar ini. Coba dengan tampilan lain.",
+    ErrorKind.INVALID: "Jawaban Gemini tidak bisa dipakai. Coba lagi.",
+}
 
 
-def highlight_label(number: int, total: int) -> str:
+def error_text(error: AIError, allowed: int) -> str:
+    if error.kind is ErrorKind.CAPTURE:
+        return error.detail or CAPTURE_PROBLEMS[CaptureFailure.FAILED]
+    if error.kind is ErrorKind.LIMIT:
+        return (
+            f"Batas {allowed} permintaan AI untuk sesi ini sudah tercapai. "
+            "Lanjutkan hanya jika kamu setuju biayanya bertambah."
+        )
+    return AI_ERRORS[error.kind]
+
+
+def highlight_label(number: int, total: int | None, label: str, demo: bool) -> str:
     # Pendek, supaya di layar 683 px tidak tertutup compact window.
-    return f"DEMO {number}/{total}: perkiraan"
+    if demo:
+        return f"DEMO {number}/{total}: perkiraan"
+    return f"{number}. {label}"
 
 
-def summary_text(summary: Summary) -> str:
+def summary_text(summary: Summary, demo: bool) -> str:
+    if not demo:
+        if summary.completed:
+            return f"Panduan selesai setelah {summary.reached} langkah."
+        return f"Panduan berhenti di langkah {summary.reached}."
     if summary.completed:
         return (
             f"Demo panduan selesai, {summary.total} dari {summary.total} langkah. "
@@ -91,7 +126,16 @@ class WindowCoordinator(QObject):
         self._compact_prepared = False  # sudah ditempatkan untuk sesi ini
         self._logging_off = False
         self._left = False
-        self.consent = ConsentDialog(main, windows.find_targets)
+        provider = controller.provider
+        self._demo = provider.is_demo
+        self.worker = GuidanceWorker(provider, self)
+        self.consent = ConsentDialog(
+            main,
+            windows.find_targets,
+            ai_label="" if self._demo else provider.label,
+            ai_paid=bool(getattr(provider, "paid", False)),
+        )
+        compact.set_mode(ai=not self._demo, can_go_back=provider.supports_back)
 
         main.guide_requested.connect(self._guide)
         main.end_guidance_requested.connect(controller.stop)
@@ -103,18 +147,22 @@ class WindowCoordinator(QObject):
         compact.capture_requested.connect(self._capture)
         compact.next_requested.connect(controller.next_step)
         compact.back_requested.connect(controller.previous_step)
-        compact.restart_requested.connect(controller.restart)
+        compact.restart_requested.connect(self._restart_or_recheck)
+        compact.retry_requested.connect(controller.retry)
         self.consent.accepted.connect(self._on_consent_given)
         self.consent.rejected.connect(self._on_consent_refused)
         overlay.highlight_changed.connect(self._on_highlight_changed)
         controller.state_changed.connect(self._on_state_changed)
-        controller.step_changed.connect(self._on_step_changed)
+        controller.analysis_requested.connect(self._analyze)
+        self.worker.finished.connect(controller.receive)
+        self.worker.failed.connect(controller.fail)
 
     def shutdown(self) -> None:
         """Bersihkan sesi lalu keluar. Aman dipanggil lebih dari sekali."""
         if self._left:
             return
         self._left = True
+        self.worker.cancel()
         self._controller.stop()
         self._overlay.clear_highlight()
         # hide, bukan close: close pada compact berarti kembali ke main.
@@ -137,7 +185,7 @@ class WindowCoordinator(QObject):
         if not self._controller.is_active:
             self._controller.request_guidance(self._main.session.latest_request())
         elif not self._controller.resume():
-            self._show_compact()  # demo selesai: kembali ke ringkasannya
+            self._show_compact()  # selesai, menunggu AI, atau error: kembali ke compact
 
     def _on_consent_given(self) -> None:
         if not self._controller.grant_consent(self.consent.selected_target()):
@@ -148,7 +196,7 @@ class WindowCoordinator(QObject):
             self._main.reveal()
 
     def _expand(self) -> None:
-        # K5: main menutupi OBS, jadi highlight harus hilang dulu.
+        # K5: main menutupi jendela pilihan, jadi highlight harus hilang dulu.
         self._controller.pause()
         self._show_main()
 
@@ -160,20 +208,56 @@ class WindowCoordinator(QObject):
         elif not self._controller.stop():
             self._show_main()
 
-    def _capture(self) -> None:
-        if not self._controller.is_active:
-            return
+    def _restart_or_recheck(self) -> None:
+        if self._demo:
+            self._controller.restart()
+        else:
+            self._controller.recheck()
+
+    def _kaelo_windows(self) -> list[int]:
         # Jendela Kaelo yang terlihat, termasuk highlight. Yang tersembunyi tidak terekam.
-        handles = [
+        return [
             int(widget.winId())
             for widget in QApplication.topLevelWidgets()
             if widget.isVisible() and widget.testAttribute(Qt.WidgetAttribute.WA_WState_Created)
         ]
-        result = self._capture_service.capture(self._controller.target, handles)
+
+    def _capture(self) -> None:
+        if not self._controller.is_active:
+            return
+        result = self._capture_service.capture(self._controller.target, self._kaelo_windows())
         if isinstance(result, CaptureFailure):
             self._compact.show_capture_problem(CAPTURE_PROBLEMS[result])
         else:
             self._compact.show_snapshot(result)
+
+    def _analyze(self) -> None:
+        """Ambil gambar bila perlu, lalu minta langkah dari provider di belakang layar."""
+        controller = self._controller
+        target = controller.target
+        if target is None or self._left:
+            return
+        feedback, number = controller.pending
+        image, size = b"", (0, 0)
+        if controller.provider.needs_image:
+            result = self._capture_service.capture(target, self._kaelo_windows())
+            if isinstance(result, CaptureFailure):
+                controller.fail(AIError(ErrorKind.CAPTURE, CAPTURE_PROBLEMS[result]))
+                return
+            image, size = encode_for_ai(result.image)
+        step = controller.step
+        request = GuidanceRequest(
+            goal=controller.goal,
+            app_name=target.process_name,
+            step_number=number,
+            feedback=feedback,
+            previous_instructions=controller.history,
+            last_expected=step.guidance.expected_observation if step else "",
+            image=image,
+            image_size=size,
+        )
+        if not self.worker.request(request):
+            controller.fail(AIError(ErrorKind.SERVER))
 
     def _on_highlight_changed(self, active: bool) -> None:
         if active:
@@ -188,30 +272,42 @@ class WindowCoordinator(QObject):
     def _on_state_changed(self, state: State) -> None:
         if state is not State.WAITING_FOR_USER:
             self._overlay.clear_highlight()
+        if state is State.STOPPED:
+            self.worker.cancel()  # jawaban yang terlambat tidak boleh tampil
         if self._left:
             return
-        self._main.set_guidance_active(self._controller.is_active)
+        controller = self._controller
+        self._main.set_guidance_active(controller.is_active)
         self._compact.set_paused(state is State.PAUSED)
+        self._compact.set_analyzing(state is State.ANALYZING)
         # Saat berhenti, gambar dibuang dari memori bersama tombolnya.
-        self._compact.set_capture_available(self._controller.target is not None)
+        self._compact.set_capture_available(controller.target is not None)
+        if not self._demo:
+            self._compact.set_usage(controller.requests_used, controller.requests_allowed)
 
         if state is State.CONSENT_REQUIRED:
-            self.consent.ask(self._controller.goal)
-        elif state is State.WAITING_FOR_USER:
+            self.consent.ask(controller.goal)
+        elif state in (State.ANALYZING, State.WAITING_FOR_USER):
             self._show_compact()
-            self._show_step()
+            if state is State.WAITING_FOR_USER:
+                self._show_step()
         elif state is State.COMPLETED:
-            self._compact.show_completed()
+            self._show_compact()
+            completion = controller.completion
+            evidence = completion.verification if completion and not self._demo else ""
+            self._compact.show_completed(verified=not self._demo, evidence=evidence)
+        elif state is State.ERROR:
+            self._show_compact()
+            error = controller.error
+            if error is not None:
+                limit = error.kind is ErrorKind.LIMIT
+                self._compact.show_error(error_text(error, controller.requests_allowed), limit)
         elif state is State.STOPPED:
             self._compact_prepared = False
-            summary = self._controller.summary
+            summary = controller.summary
             if summary is not None:
-                self._main.session.add_note(summary_text(summary))
+                self._main.session.add_note(summary_text(summary, self._demo))
             self._show_main()
-
-    def _on_step_changed(self, *_: object) -> None:
-        if not self._left:
-            self._show_step()
 
     def _show_step(self) -> None:
         step = self._controller.step
@@ -230,17 +326,23 @@ class WindowCoordinator(QObject):
 
     def _show_highlight(self) -> None:
         step, target = self._controller.step, self._controller.target
-        if step is None or target is None or step.guidance.target is None:
+        if step is None or target is None:
             self._overlay.clear_highlight()
+            return
+        box = step.guidance.target
+        if box is None or step.guidance.status in (Status.BLOCKED, Status.UNCERTAIN):
+            self._overlay.clear_highlight()
+            self._compact.show_notice(NO_TARGET_NOTICE)
             return
         state = self._windows.inspect(target)
         if state.problem in NO_HIGHLIGHT or state.rect.isEmpty():
             self._controller.pause()
             self._compact.show_notice(NO_HIGHLIGHT.get(state.problem, HIGHLIGHT_FAILED))
             return
-        physical = bbox_to_physical(step.guidance.target.bbox, state.rect)
+        physical = bbox_to_physical(box.bbox, state.rect)
         rect = physical_to_logical(physical, state.screen_origin, state.scale)
-        if not self._overlay.show_highlight(rect, highlight_label(step.number, step.total)):
+        label = highlight_label(step.number, step.total, box.label, self._demo)
+        if not self._overlay.show_highlight(rect, label):
             self._controller.pause()
             self._compact.show_notice(HIGHLIGHT_FAILED)
 

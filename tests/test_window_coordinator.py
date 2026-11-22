@@ -175,7 +175,7 @@ def test_consent_opens_the_compact_window_with_a_labelled_highlight(
     assert "menunggu kamu klik" in kaelo.compact.status_label.text()
     assert kaelo.compact.expand_button.isEnabled()
     assert kaelo.overlay.isVisible()
-    assert kaelo.overlay.label_text == highlight_label(1, len(OBS_WEBCAM))
+    assert kaelo.overlay.label_text == highlight_label(1, len(OBS_WEBCAM), "", demo=True)
     assert not kaelo.overlay.geometry().intersects(kaelo.compact.frameGeometry())
 
 
@@ -740,7 +740,7 @@ def test_next_moves_the_step_and_the_highlight(qapp: QApplication, kaelo: Kaelo)
     assert kaelo.compact.progress_label.text() == "Langkah 2 dari 6"
     assert kaelo.overlay.isVisible()
     assert kaelo.overlay.geometry() != first
-    assert kaelo.overlay.label_text == highlight_label(2, 6)
+    assert kaelo.overlay.label_text == highlight_label(2, 6, "", demo=True)
 
 
 def test_back_and_restart(qapp: QApplication, kaelo: Kaelo) -> None:

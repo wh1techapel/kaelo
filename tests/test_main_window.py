@@ -370,7 +370,7 @@ def test_settings_are_honest(qapp: QApplication, window: MainWindow) -> None:
 
     assert window.stack.currentWidget() is window.settings
     assert "Mock" in text
-    assert "18+" in text
+    assert "18 tahun ke atas" in text
 
 
 @pytest.mark.parametrize("page", ["history_button", "settings_button"])

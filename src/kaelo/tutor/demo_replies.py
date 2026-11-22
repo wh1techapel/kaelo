@@ -17,6 +17,15 @@ STEP_QUESTION_REPLY = (
     "AI belum terhubung, jadi aku belum bisa menjawab pertanyaan ini. "
     "Langkah di atas masih simulasi."
 )
+# Saat Gemini aktif: panduan di layar memakai AI, chat belum.
+CHAT_GUIDE_ONLY = (
+    "Untuk sekarang aku membantu lewat panduan di layar, belum lewat chat. "
+    "Klik “Pandu aku di layar”, pilih jendelanya, dan aku tunjukkan langkahnya."
+)
+STEP_QUESTION_AI = (
+    "Pertanyaan lewat chat belum dijawab AI. Kalau petunjuknya kurang jelas, tekan "
+    "Periksa lagi."
+)
 WORKFLOW_OVERVIEW = (
     "Contoh alur untuk demo: tambah webcam ke OBS 32.1.\n\n"
     "Sources → tombol + → Video Capture Device → beri nama → pilih kamera → OK.\n\n"
@@ -36,15 +45,17 @@ class DemoResponder(QObject):
         self._timer.setSingleShot(True)
         self._timer.setInterval(delay_ms)
         self._timer.timeout.connect(self._finish)
+        self.default_reply = NOT_CONNECTED
 
     @property
     def is_busy(self) -> bool:
         return self._waiting is not None
 
-    def respond(self, conversation: Conversation, text: str = NOT_CONNECTED) -> bool:
+    def respond(self, conversation: Conversation, text: str | None = None) -> bool:
         """False berarti masih ada balasan lain. Hanya satu request aktif (PRD §6.3)."""
         if self._waiting is not None:
             return False
+        text = self.default_reply if text is None else text
         # Balasan kembali ke percakapan yang bertanya, walau pengguna sudah pindah.
         self._waiting = (conversation, text)
         self._timer.start()
