@@ -9,7 +9,7 @@ Status: `PASS`, `PARTIAL`, `BLOCKED`, atau `NOT STARTED`.
 | CP0 | Environment & repo foundation | PASS | Ya, lewat perintah "Lanjut CP1" |
 | CP1 | Desktop app shell | PARTIAL: menunggu cek manual | Menunggu review |
 | CP2 | Overlay click-through | PARTIAL: tampil di OBS asli, klik fisik belum dikonfirmasi | Ya untuk lanjut R.2 |
-| CP2-R | UI/UX redesign & window transition | PARTIAL: R.1 sampai R.5 selesai, berikutnya R.6 | K1 sampai K5 disetujui |
+| CP2-R | UI/UX redesign & window transition | PARTIAL: R.1 sampai R.6 selesai, menunggu cek manual pemilik | K1 sampai K5 dan D-012 disetujui |
 | CP3 | Target window & screenshot | NOT STARTED | - |
 | CP4 | Mock tutoring demo | NOT STARTED | - |
 | CP5 | Gemini Vision provider | NOT STARTED | - |
@@ -21,7 +21,25 @@ Status: `PASS`, `PARTIAL`, `BLOCKED`, atau `NOT STARTED`.
 
 ## CP2-R: posisi terakhir (22 November 2026)
 
-Baca `docs/CP2-R.md` sebelum bekerja. CP2 dan R.2 sampai R.5 sudah dibangun, berikutnya R.6. Harness **belum ada**. State panduan mock ada di `tutor/controller.py`, percakapan di `tutor/session.py`. Klik fisik menembus overlay belum dikonfirmasi pemilik: wajib PASS sebelum CP5 (PRD CP2: critical). Jangan mulai CP3 sebelum CP2-R selesai.
+Baca `docs/CP2-R.md` dan `docs/TESTING.md` sebelum bekerja. CP2 dan R.2 sampai R.6 sudah dibangun dan diuji otomatis, termasuk di jendela asli. Sisanya cek manual pemilik di bawah. Harness **belum ada**. State panduan mock ada di `tutor/controller.py`, percakapan di `tutor/session.py`. Klik fisik menembus overlay belum dikonfirmasi pemilik: wajib PASS sebelum CP5 (PRD CP2: critical). Jangan mulai CP3 sebelum CP2-R selesai.
+
+## CP2-R.6: Testing & Visual QA (22 November 2026)
+
+Bukti lengkap dan cara menjalankan ulang ada di `docs/TESTING.md`. Ringkasnya: 839 test, 88 dari 88 pemeriksaan jendela asli, dan 252 dari 252 pemeriksaan matriks resolusi, semuanya PASS. Tiga isu R.4 diperbaiki.
+
+Klik tembus sekarang terbukti lewat `SendInput` ke proses lain. Mouse fisik di atas OBS tetap wajib dicek pemilik sebelum CP5.
+
+### Cek manual pemilik (menggantikan daftar R.4 dan R.5)
+
+1. Buka OBS, lalu `python -m kaelo.main`. Tulis satu pesan.
+2. Klik **Pandu aku di layar**, lalu Batal. Tidak ada yang berubah.
+3. Ulangi, klik Mulai tanpa centang. Muncul error. Centang, lalu Mulai.
+4. Main hilang, compact muncul di kanan, kotak DEMO di kiri. Klik, klik kanan, dan scroll di dalam kotak mengenai OBS.
+5. Drag compact, lalu Perbesar. Kotak hilang, main kembali dengan pesan tadi dan tulisan Panduan terjeda.
+6. **Kembali ke panduan**. Compact muncul di posisi hasil drag dan kotak tampil lagi.
+7. X pada compact. Main kembali dan Kaelo tetap jalan. X pada main menutup Kaelo.
+8. Taskbar dan Alt+Tab selalu menampilkan satu jendela Kaelo.
+9. Nyalakan High Contrast (Alt kiri + Shift kiri + Print Screen), ulangi langkah 2 sampai 5 sekilas. Semua teks, tombol, dan gelembung pesan terlihat. Matikan lagi dengan tombol yang sama.
 
 ## CP2-R.5: Window State Integration (22 November 2026)
 

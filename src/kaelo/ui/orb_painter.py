@@ -121,6 +121,26 @@ def paint_outline(painter: QPainter, area: QRectF, shape: OrbShape, palette: QPa
     painter.restore()
 
 
+def paint_avatar_outline(painter: QPainter, box: QRectF, palette: QPalette) -> None:
+    """Kaelo kecil untuk High Contrast: lingkaran dan mata warna sistem, tanpa gradien."""
+    painter.save()
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    size = min(box.width(), box.height())
+    center = box.center()
+    radius = size / 2 - 1.5
+    line = palette.windowText().color()
+    painter.setPen(QPen(line, 2))
+    painter.setBrush(palette.window())
+    painter.drawEllipse(center, radius, radius)
+    painter.setPen(Qt.PenStyle.NoPen)
+    painter.setBrush(line)
+    width = size * 0.23
+    for side in (-1, 1):
+        eye = QPointF(center.x() + side * width * 0.82, center.y())
+        painter.drawEllipse(eye, width * 0.32, width * 0.45)
+    painter.restore()
+
+
 def paint_avatar(painter: QPainter, box: QRectF, pose: Pose) -> None:
     """Kaelo kecil untuk percakapan dan compact window."""
     painter.save()

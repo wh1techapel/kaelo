@@ -103,7 +103,7 @@
 ## D-012: State panduan dan perpindahan window
 
 - **Tanggal:** 22 November 2026
-- **Dasar:** scope CP2-R.5 yang disetujui (K1 sampai K5) dan perintah "Lanjut R.5". Rincian di bawah dipilih saat implementasi dan masih bisa direvisi saat review.
+- **Dasar:** scope CP2-R.5 yang disetujui (K1 sampai K5) dan perintah "Lanjut R.5". Rincian di bawah disetujui pemilik saat R.6, 22 November 2026.
 - **Pembagian:** `tutor/controller.py` satu-satunya pemilik state. `ui/window_coordinator.py` satu-satunya yang menampilkan, menyembunyikan, dan mengakhiri aplikasi. Window hanya meminta lewat signal.
 - **State:** lima state PRD §6.3 yang sudah punya perilaku. Sisanya ditambahkan bersama fiturnya di CP3 sampai CP8.
 - **Izin:** per sesi, tidak pernah tercentang otomatis, hangus saat Akhiri. Kembali dari Perbesar tidak meminta izin lagi karena sesinya sama.

@@ -23,7 +23,7 @@ from PySide6.QtWidgets import QFrame, QLabel, QPushButton, QScrollArea, QWidget
 
 from kaelo.ui.icons import Icon, paint_icon
 from kaelo.ui.orb_motion import Pose
-from kaelo.ui.orb_painter import paint_avatar
+from kaelo.ui.orb_painter import paint_avatar, paint_avatar_outline
 from kaelo.ui.theme import (
     ICON_COLOR,
     OLIVE,
@@ -230,7 +230,10 @@ class OrbAvatar(QWidget):
 
     def paintEvent(self, event: QPaintEvent) -> None:
         painter = QPainter(self)
-        paint_avatar(painter, QRectF(self.rect()), Pose())
+        if is_high_contrast():
+            paint_avatar_outline(painter, QRectF(self.rect()), self.palette())
+        else:
+            paint_avatar(painter, QRectF(self.rect()), Pose())
         painter.end()
 
 

@@ -3,11 +3,11 @@
 from collections.abc import Iterator
 
 import pytest
-from PySide6.QtGui import QColor
+from PySide6.QtGui import QColor, QPalette
 from PySide6.QtWidgets import QApplication, QFrame, QVBoxLayout, QWidget
 
 from kaelo.ui.theme import EMBER, Space, apply_theme
-from kaelo.ui.widgets import ElevatedSurface, StatusBadge, TextLabel
+from kaelo.ui.widgets import ElevatedSurface, OrbAvatar, StatusBadge, TextLabel
 
 URL = "https://example.com/" + "a" * 120
 
@@ -162,3 +162,54 @@ def test_elevated_surface_has_shadow_and_focus_state(qapp: QApplication, stage: 
     qapp.processEvents()
 
     assert surface.grab().toImage() != resting
+
+
+# High Contrast (isu R.4, diperbaiki R.6)
+
+
+def test_user_bubble_has_a_border_in_high_contrast(qapp: QApplication) -> None:
+    apply_theme(qapp, None)
+    bubble = QFrame()
+    bubble.setProperty("variant", "message_user")
+    QVBoxLayout(bubble).addWidget(TextLabel("Bantu tambahkan webcam"))
+    bubble.resize(300, 60)
+    bubble.show()
+    qapp.processEvents()
+
+    image = bubble.grab().toImage()
+
+    edge = image.pixelColor(0, bubble.height() // 2)
+    assert edge == bubble.palette().windowText().color()
+    bubble.close()
+
+
+def test_avatar_uses_only_system_colors_in_high_contrast(qapp: QApplication) -> None:
+    apply_theme(qapp, None)
+    avatar = OrbAvatar()
+    # Seperti High Contrast Black: semua campuran hitam dan kuning punya biru 0.
+    palette = avatar.palette()
+    palette.setColor(QPalette.ColorRole.Window, QColor("#000000"))
+    palette.setColor(QPalette.ColorRole.WindowText, QColor("#FFFF00"))
+    avatar.setPalette(palette)
+    avatar.show()
+    qapp.processEvents()
+
+    image = avatar.grab().toImage()
+    pixels = [image.pixelColor(x, y) for x in range(image.width()) for y in range(image.height())]
+
+    assert all(pixel.blue() == 0 for pixel in pixels if pixel.alpha() == 255)
+    assert any(pixel.red() > 200 and pixel.green() > 200 for pixel in pixels)
+    avatar.close()
+
+
+def test_avatar_keeps_ember_colors_outside_high_contrast(qapp: QApplication) -> None:
+    apply_theme(qapp, EMBER)
+    avatar = OrbAvatar()
+    avatar.show()
+    qapp.processEvents()
+
+    image = avatar.grab().toImage()
+
+    center = image.pixelColor(image.width() // 2, image.height() - 4)
+    assert center.blue() > 0
+    avatar.close()

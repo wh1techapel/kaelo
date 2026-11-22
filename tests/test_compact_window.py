@@ -10,7 +10,12 @@ from PySide6.QtWidgets import QApplication, QLabel, QWidget
 
 from kaelo.tutor.demo_replies import STEP_QUESTION_REPLY, DemoResponder
 from kaelo.tutor.session import MAX_MESSAGE_LENGTH, ConversationSession
-from kaelo.ui.compact_window import CompactWindow, fit_to_screen, right_edge_position
+from kaelo.ui.compact_window import (
+    CompactWindow,
+    clamp_into,
+    fit_to_screen,
+    right_edge_position,
+)
 from kaelo.ui.theme import EMBER, apply_theme, install_theme
 from kaelo.ui.widgets import Divider
 
@@ -850,3 +855,78 @@ def test_show_at_right_edge(qapp: QApplication, window: CompactWindow) -> None:
     assert window.isVisible()
     assert area.contains(window.frameGeometry())
     assert window.frameGeometry().center().x() > area.center().x()
+
+
+# Resolusi berubah selagi compact tampil (isu R.4, diperbaiki R.6)
+
+
+@pytest.mark.parametrize(
+    ("area", "top_left", "expected"),
+    [
+        (QRect(0, 0, 1707, 960), QPoint(100, 50), QPoint(100, 50)),  # muat, tidak digeser
+        (QRect(0, 0, 911, 464), QPoint(1300, 300), QPoint(569, 0)),  # keluar kanan dan bawah
+        (QRect(0, 48, 1280, 672), QPoint(-40, 0), QPoint(0, 48)),  # keluar kiri dan atas
+        (QRect(-1920, 0, 1920, 1032), QPoint(10, 10), QPoint(-342, 10)),  # origin negatif
+        (QRect(0, 0, 320, 240), QPoint(50, 50), QPoint(0, 0)),  # lebih kecil dari jendela
+    ],
+)
+def test_clamp_into_moves_only_as_far_as_needed(
+    area: QRect, top_left: QPoint, expected: QPoint
+) -> None:
+    assert clamp_into(area, top_left, QSize(342, 632)) == expected
+
+
+def test_fit_into_keeps_dragged_position_when_it_still_fits(window: CompactWindow) -> None:
+    window.place(QRect(0, 0, 1707, 960), FRAME)
+    window.move(200, 100)
+
+    window.fit_into(QRect(0, 0, 1707, 960), FRAME)
+
+    assert window.pos() == QPoint(200, 100)
+    assert window.size() == CompactWindow.DEFAULT_SIZE
+
+
+@pytest.mark.parametrize("area", AREAS)
+def test_fit_into_pulls_the_window_back_after_resolution_drops(
+    window: CompactWindow, area: QRect
+) -> None:
+    window.place(QRect(0, 0, 2560, 1400), FRAME)
+    window.move(2100, 700)
+
+    window.fit_into(area, FRAME)
+
+    # Tanpa processEvents: offscreen menarik jendela di luar layar virtualnya sendiri.
+    assert area.contains(QRect(window.pos(), window.size() + FRAME))
+
+
+def test_fit_into_keeps_the_user_chosen_width(window: CompactWindow) -> None:
+    window.place(QRect(0, 0, 1707, 960), FRAME)
+    window.resize(420, 500)
+
+    window.fit_into(QRect(0, 0, 1366, 728), FRAME)
+
+    assert window.size() == QSize(420, 500)
+
+
+def test_screen_change_signal_keeps_the_window_on_screen(
+    qapp: QApplication, window: CompactWindow
+) -> None:
+    screen = window.screen()
+    window.move(screen.geometry().right() + 500, screen.geometry().bottom() + 500)
+
+    screen.availableGeometryChanged.emit(screen.availableGeometry())
+    settle(qapp)
+
+    assert screen.availableGeometry().contains(window.frameGeometry())
+
+
+def test_show_again_pulls_a_stale_position_back(qapp: QApplication, window: CompactWindow) -> None:
+    # Resolusi turun selagi main tampil, lalu Kembali ke panduan.
+    window.hide()
+    screen = window.screen()
+    window.move(screen.geometry().right() + 500, 0)
+
+    window.show_again()
+    settle(qapp)
+
+    assert screen.availableGeometry().contains(window.frameGeometry())

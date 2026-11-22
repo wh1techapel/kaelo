@@ -1,0 +1,51 @@
+# Testing
+
+Tiga lapis uji. Jalankan dari folder project dengan `.venv` aktif.
+
+| Lapis | Perintah | Jendela tampil | Kapan |
+|---|---|---|---|
+| Unit dan UI offscreen | `python -m pytest` | Tidak | Setiap perubahan |
+| Matriks resolusi dan skala | `python tools/qa/run_matrix.py debug/matrix` | Tidak | Perubahan layout atau ukuran |
+| Jendela asli | `$env:PYTHONPATH = "src"; python tools/qa/qa_realwin.py debug/realwin 10` | Ya, merebut fokus dan kursor sekitar 75 detik | Perubahan window, fokus, atau overlay. Hanya saat PC tidak dipakai |
+
+Hasil matriks dan jendela asli (PNG dan JSON) masuk `debug/`, yang tidak ikut Git. Screenshot hanya hasil render widget Kaelo, bukan tangkapan layar.
+
+## Batas tiap lapis
+
+- **Offscreen** mengabaikan `WindowDoesNotAcceptFocus` dan menarik jendela yang berada di luar layar virtualnya. Fokus dan posisi di luar layar hanya bisa dipercaya dari uji jendela asli.
+- **Matriks** mensimulasikan ukuran layar dan skala lewat konfigurasi offscreen. Taskbar dianggap 48 px di bawah. High Contrast disimulasikan dengan palette kosong, bukan tema Windows.
+- **Jendela asli** memakai `SendInput`, yang melewati hit test dan antrean input Windows yang sama dengan mouse fisik. Tetap bukan tangan pemilik, dan target klik tembus adalah jendela Qt di proses lain, bukan OBS.
+- Screen reader, logoff Windows, monitor kedua, dan setting skala atau High Contrast Windows yang sebenarnya hanya bisa dicek manual.
+
+## Hasil CP2-R.6 (22 November 2026)
+
+Windows 11, 2560x1440, skala 150%, satu monitor.
+
+| Pemeriksaan | Hasil |
+|---|---|
+| `python -m pytest` | PASS, 839 test |
+| `pip check` | PASS |
+| Jendela asli: alur lengkap mouse dan keyboard, 10 siklus pindah mode | PASS, 88 dari 88 |
+| Fokus pindah ke jendela tujuan di setiap pindah mode | PASS |
+| Compact dan overlay topmost, overlay transparent, layered, no-activate | PASS |
+| Klik kiri, klik di garis, klik kanan, dan scroll tembus ke proses lain | PASS lewat `SendInput` |
+| Compact tetap bisa diklik saat aplikasi lain aktif | PASS |
+| Drag title bar, posisi bertahan setelah Perbesar | PASS |
+| Taskbar dan Alt+Tab selalu satu jendela Kaelo | PASS, dicek lewat Win32 di setiap langkah |
+| X pada main keluar dengan exit code 0 | PASS |
+| Matriks 1366x768, 1920x1080, 2560x1440 x 100/125/150% x Ember dan High Contrast | PASS, 252 dari 252 |
+| Visual QA render jendela asli 150% dan sebagian matriks | PASS, diperiksa mata |
+| Klik dan scroll dengan mouse fisik di atas OBS | NOT TESTED, cek manual pemilik |
+| Resolusi 1366x768 dan 1920x1080 asli, skala 125% asli | NOT TESTED, butuh ubah setting display |
+| High Contrast Windows asli | NOT TESTED, cek manual pemilik |
+| Screen reader (Narrator) | NOT TESTED |
+| Logoff dan shutdown Windows asli | NOT TESTED, hanya handler yang diuji |
+| Monitor kedua | BLOCKED, hanya ada satu monitor |
+
+### Diperbaiki di R.6
+
+- Gelembung pesan pengguna tanpa batas di High Contrast. Sekarang bergaris warna teks sistem.
+- Avatar Kaelo tetap Ember di High Contrast. Sekarang garis dan mata warna sistem.
+- Compact bisa tertinggal di luar layar jika resolusi, taskbar, atau monitor berubah. Sekarang dikecilkan dan digeser seperlunya, posisi hasil drag tetap dipakai selama masih muat. Berlaku juga saat Kembali ke panduan.
+
+Ketiganya punya regression test di `tests/test_widgets.py` dan `tests/test_compact_window.py`.

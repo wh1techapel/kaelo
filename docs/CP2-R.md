@@ -1,6 +1,6 @@
 # CP2-R: UI/UX Redesign & Window Transition
 
-**Status 22 November 2026:** CP2-R.1 (audit), prasyarat CP2, R.2 (design system), R.3 (main window), R.4 (compact window), dan R.5 (window state) selesai diimplementasi. Berikutnya CP2-R.6. Cek manual yang masih terbuka ada di `docs/CHECKPOINTS.md`.
+**Status 22 November 2026:** CP2-R.1 sampai R.6 dan prasyarat CP2 selesai. Tinggal cek manual pemilik di `docs/CHECKPOINTS.md`, setelah itu CP3.
 
 Target: satu proses, satu conversation state, satu session controller, dengan dua mode: **Main → Compact Guidance → Main**. Sampai CP3 dan CP5 selesai, sesi panduan memakai mock berlabel demo, tanpa capture dan tanpa API.
 
@@ -215,6 +215,11 @@ Setiap tahap diuji, dilaporkan, dan dicatat di sini sebelum tahap berikutnya.
 - **Implementasi:** hanya perbaikan hasil QA.
 - **Pengujian:** seluruh daftar CP2-R.6, 1366x768 dan 1920x1080, skala 125% dan 150%, screenshot jendela Kaelo saja.
 - **Acceptance:** tiap hasil berlabel PASS, FAIL, BLOCKED, atau NOT TESTED. Cek manual pemilik selesai.
-- **Hasil:** belum dimulai.
+- **File tambahan:** `ui/compact_window.py`, `ui/orb_painter.py`, `ui/widgets.py`, `ui/theme.py`, `tools/qa/`, test terkait.
+- **Hasil:** uji otomatis selesai, 839 test lulus. Bukti di `docs/TESTING.md`.
+  - Uji jendela asli lewat `SendInput`: 88 dari 88, termasuk klik tembus ke proses lain dan 10 siklus pindah mode.
+  - Matriks tiga resolusi, tiga skala, dua tema: 252 dari 252.
+  - Tiga isu R.4 diperbaiki: gelembung dan avatar di High Contrast, compact keluar layar saat resolusi berubah.
+- **Belum selesai:** cek manual pemilik, termasuk mouse fisik di atas OBS dan High Contrast Windows asli. Resolusi dan skala 125% asli, screen reader, logoff, dan monitor kedua belum diuji.
 
 Setelah itu roadmap kembali ke **CP3: Screen Capture**.

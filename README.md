@@ -2,7 +2,7 @@
 
 AI Visual Tutor untuk Windows. Kaelo menyorot tombol yang perlu diklik, dan pengguna tetap melakukan klik sendiri.
 
-> **Status: Experimental, CP2-R.5 (window state).** Chat demo dan simulasi panduan Main → Compact → Main sudah ada. Panduan nyata, screenshot, dan AI belum tersedia.
+> **Status: Experimental, CP2-R.6 (testing & visual QA).** Chat demo dan simulasi panduan Main → Compact → Main sudah ada. Panduan nyata, screenshot, dan AI belum tersedia.
 
 ## Dokumen
 
@@ -10,6 +10,7 @@ AI Visual Tutor untuk Windows. Kaelo menyorot tombol yang perlu diklik, dan peng
 - [docs/DECISIONS.md](docs/DECISIONS.md): perubahan terhadap PRD. **Jika berbeda dengan PRD, ikuti dokumen ini.**
 - [docs/DESIGN.md](docs/DESIGN.md): design system, dibaca sebelum mengubah UI.
 - [docs/CHECKPOINTS.md](docs/CHECKPOINTS.md): progres dan bukti validasi.
+- [docs/TESTING.md](docs/TESTING.md): cara menguji dan batas tiap jenis uji.
 
 ## Kebutuhan
 
@@ -38,7 +39,9 @@ python -m pytest
 python -m pip check
 ```
 
-Hasil yang benar: `809 passed` dan `No broken requirements found.`
+Hasil yang benar: `839 passed` dan `No broken requirements found.`
+
+Uji jendela asli dan matriks resolusi dijelaskan di [docs/TESTING.md](docs/TESTING.md).
 
 Test tidak membutuhkan API key atau internet, tidak menampilkan jendela, dan tidak mengambil screenshot layar.
 

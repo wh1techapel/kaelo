@@ -14,6 +14,7 @@ from PySide6.QtGui import (
     QAccessible,
     QAccessibleAnnouncementEvent,
     QCloseEvent,
+    QGuiApplication,
     QKeySequence,
     QMouseEvent,
     QResizeEvent,
@@ -93,6 +94,12 @@ def right_edge_position(area: QRect, outer_size: QSize) -> QPoint:
     return QPoint(max(area.x(), x), max(area.y(), y))
 
 
+def clamp_into(area: QRect, top_left: QPoint, outer_size: QSize) -> QPoint:
+    """Geser seminimal mungkin supaya jendela utuh di dalam area. Sisi kiri atas menang."""
+    x = min(top_left.x(), area.x() + area.width() - outer_size.width())
+    y = min(top_left.y(), area.y() + area.height() - outer_size.height())
+    return QPoint(max(area.x(), x), max(area.y(), y))
+
 
 def last_exchange(messages: list[Message]) -> list[Message]:
     """Pertanyaan terakhir dan jawabannya. Riwayat penuh ada di main window."""
@@ -166,6 +173,7 @@ class CompactWindow(QWidget):
         self._set_dense(False)
         self.resize(self.DEFAULT_SIZE)
         self.composer.edit.setFocus()
+        self._watch_screens()
 
     # API untuk pemilik window
 
@@ -233,7 +241,23 @@ class CompactWindow(QWidget):
     def show_again(self) -> None:
         """Tampil lagi di posisi terakhir, misalnya setelah Perbesar."""
         self.showNormal()
+        # Resolusi bisa berubah selagi tersembunyi. Posisi drag dipakai selama masih muat.
+        self.keep_on_screen()
         self._take_focus()
+
+    def keep_on_screen(self) -> None:
+        """Kecilkan dan geser seperlunya supaya jendela utuh di layarnya sendiri."""
+        self.fit_into(self.screen().availableGeometry(), self._frame_size())
+
+    def fit_into(self, area: QRect, frame: QSize) -> None:
+        """Seperti `place`, tetapi ukuran dan posisi sekarang dipertahankan selama muat."""
+        client = fit_to_screen(area, self.size(), frame)
+        self.setMinimumSize(self.MINIMUM_SIZE.boundedTo(client))
+        if client != self.size():
+            self.resize(client)
+        position = clamp_into(area, self.pos(), client + frame)
+        if position != self.pos():
+            self.move(position)
 
     def _take_focus(self) -> None:
         self.raise_()
@@ -386,6 +410,22 @@ class CompactWindow(QWidget):
         handle = self.windowHandle()
         margins = handle.frameMargins() if handle else QMargins()
         return QSize(margins.left() + margins.right(), margins.top() + margins.bottom())
+
+    def _watch_screens(self) -> None:
+        app = QGuiApplication.instance()
+        app.screenAdded.connect(self._on_screen_added)
+        app.screenRemoved.connect(self._on_screens_changed)
+        for screen in QGuiApplication.screens():
+            self._on_screen_added(screen)
+
+    def _on_screen_added(self, screen: QScreen) -> None:
+        screen.availableGeometryChanged.connect(self._on_screens_changed)
+        self._on_screens_changed()
+
+    def _on_screens_changed(self, *_: object) -> None:
+        # Resolusi, taskbar, atau monitor berubah. Yang tersembunyi dicek saat tampil lagi.
+        if self.isVisible() and not self.isMinimized():
+            self.keep_on_screen()
 
     def _set_dense(self, dense: bool) -> None:
         if dense == self._dense:

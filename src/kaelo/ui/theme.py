@@ -267,6 +267,11 @@ QPushButton[variant="chip"][dense="true"] {{ padding: 0 10px 0 32px; }}
 QPushButton[variant="chip"]:focus {{ padding: 0 15px 0 43px; }}
 QPushButton[variant="chip"][dense="true"]:focus {{ padding: 0 9px 0 31px; }}
 QPlainTextEdit[variant="composer"] {{ background: transparent; border: none; }}
+QFrame[variant="message_user"] {{
+    background: palette(window);
+    border: 1px solid palette(window-text);
+    border-radius: {Radius.MESSAGE}px;
+}}
 QLineEdit, QComboBox {{
     background: palette(base);
     border: 1px solid palette(window-text);
