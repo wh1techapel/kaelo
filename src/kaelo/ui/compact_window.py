@@ -33,8 +33,10 @@ from PySide6.QtWidgets import (
 
 from kaelo.tutor.demo_replies import STEP_QUESTION_REPLY, DemoResponder
 from kaelo.tutor.session import Conversation, ConversationSession, Message, Role
+from kaelo.screen.capture import Snapshot
 from kaelo.ui.composer import Composer
 from kaelo.ui.conversation_view import SIMULATED_NAME, ConversationView
+from kaelo.ui.snapshot_panel import SnapshotPanel
 from kaelo.ui.theme import ButtonVariant, ControlHeight, Space
 from kaelo.ui.title_bar import style_title_bar
 from kaelo.ui.widgets import (
@@ -77,7 +79,8 @@ PAUSE_HELP = "Sembunyikan highlight. Bisa juga dengan Esc."
 RESUME_HELP = "Lanjutkan dari langkah ini."
 EXPAND_UNAVAILABLE = "Perbesar belum tersedia di mode DEBUG."
 ASK_PLACEHOLDER = "Tanya singkat..."
-PRIVACY = "Layar tidak diambil dan tidak dikirim."
+# Satu baris pada lebar minimum 300, supaya area baca layar pendek tidak berkurang.
+PRIVACY = "Layar diambil saat diminta, tidak dikirim."
 
 
 def fit_to_screen(area: QRect, preferred: QSize, frame: QSize) -> QSize:
@@ -136,6 +139,7 @@ class CompactWindow(QWidget):
     expand_requested = Signal()
     end_requested = Signal()
     demo_requested = Signal()
+    capture_requested = Signal()
 
     def __init__(self, session: ConversationSession, responder: DemoResponder) -> None:
         super().__init__(None, WINDOW_FLAGS)
@@ -198,6 +202,18 @@ class CompactWindow(QWidget):
         self._paused = paused
         self._refresh_state()
         self._announce(self.status_badge.accessibleName())
+
+    def set_capture_available(self, available: bool) -> None:
+        """Hanya saat ada jendela target yang diizinkan. Mode DEBUG tidak punya target."""
+        self.snapshot.setVisible(available)
+        if not available:
+            self.snapshot.clear()
+
+    def show_snapshot(self, snapshot: Snapshot) -> None:
+        self.snapshot.show_snapshot(snapshot)
+
+    def show_capture_problem(self, text: str) -> None:
+        self.snapshot.show_problem(text)
 
     def show_debug_control(self) -> None:
         if self.demo_button is not None:
@@ -308,9 +324,14 @@ class CompactWindow(QWidget):
         panel.addWidget(self.step_title)
         panel.addWidget(self.step_detail)
 
+        self.snapshot = SnapshotPanel()
+        self.snapshot.capture_requested.connect(self.capture_requested)
+        self.snapshot.hide()
+
         column.addWidget(self.progress_label)
         column.addWidget(self.progress)
         column.addWidget(self.step_panel)
+        column.addWidget(self.snapshot)
         return lead
 
     def _build_controls(self) -> QFrame:

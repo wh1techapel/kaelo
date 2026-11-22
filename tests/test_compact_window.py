@@ -173,7 +173,7 @@ def test_initial_state_is_idle_and_honest(window: CompactWindow) -> None:
     assert window.status_badge.text() == "Belum mulai"
     assert window.step_title.text() == "Belum ada langkah"
     assert not window.progress.isVisible()
-    assert "tidak diambil" in window.privacy_status.text()
+    assert "diambil saat diminta" in window.privacy_status.text()
     assert "tidak dikirim" in window.privacy_status.text()
 
 

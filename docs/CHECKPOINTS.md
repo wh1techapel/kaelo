@@ -10,7 +10,7 @@ Status: `PASS`, `PARTIAL`, `BLOCKED`, atau `NOT STARTED`.
 | CP1 | Desktop app shell | PARTIAL: menunggu cek manual | Menunggu review |
 | CP2 | Overlay click-through | PARTIAL: tampil di OBS asli, klik fisik belum dikonfirmasi | Ya untuk lanjut R.2 |
 | CP2-R | UI/UX redesign & window transition | PARTIAL: R.1 sampai R.6 selesai, menunggu cek manual pemilik | K1 sampai K5 dan D-012 disetujui |
-| CP3 | Target window & screenshot | NOT STARTED | - |
+| CP3 | Target window & screenshot | PARTIAL: implementasi dan uji otomatis selesai, menunggu cek manual | D-013 disetujui |
 | CP4 | Mock tutoring demo | NOT STARTED | - |
 | CP5 | Gemini Vision provider | NOT STARTED | - |
 | CP6 | Grounding & koordinat | NOT STARTED | - |
@@ -21,7 +21,52 @@ Status: `PASS`, `PARTIAL`, `BLOCKED`, atau `NOT STARTED`.
 
 ## CP2-R: posisi terakhir (22 November 2026)
 
-Baca `docs/CP2-R.md` dan `docs/TESTING.md` sebelum bekerja. CP2 dan R.2 sampai R.6 sudah dibangun dan diuji otomatis, termasuk di jendela asli. Sisanya cek manual pemilik di bawah. Harness **belum ada**. State panduan mock ada di `tutor/controller.py`, percakapan di `tutor/session.py`. Klik fisik menembus overlay belum dikonfirmasi pemilik: wajib PASS sebelum CP5 (PRD CP2: critical). Jangan mulai CP3 sebelum CP2-R selesai.
+Baca `docs/CP2-R.md` dan `docs/TESTING.md` sebelum bekerja. CP2 dan R.2 sampai R.6 sudah dibangun dan diuji otomatis, termasuk di jendela asli. Sisanya cek manual pemilik di bawah. Harness **belum ada**. State panduan mock ada di `tutor/controller.py`, percakapan di `tutor/session.py`. Klik fisik menembus overlay belum dikonfirmasi pemilik: wajib PASS sebelum CP5 (PRD CP2: critical). CP3 dimulai lebih dulu atas persetujuan pemilik (D-013).
+
+## CP3: Target Window & Screenshot (22 November 2026)
+
+Keputusan ada di D-013, cara uji di `docs/TESTING.md`.
+
+### Bukti validasi
+
+| Pemeriksaan | Hasil |
+|---|---|
+| `python -m pytest` | PASS, 891 test, dua kali berturut-turut |
+| Capture jendela asli di proses lain, highlight dan compact di atasnya | PASS, 20 dari 20 |
+| Isi target utuh di bawah compact dan highlight, tanpa piksel Kaelo | PASS, 100% warna target |
+| Pindah, resize, minimize, tertutup aplikasi lain, di luar layar, ditutup | PASS, semuanya terdeteksi |
+| OBS 32.1.2 asli, maximize, 150% | PASS, 12 dari 12: 2560x1440, tidak hitam, rata-rata 50 ms |
+| Alur aplikasi asli dengan OBS: izin, compact, Ambil contoh layar | PASS, preview tampil |
+| Alur jendela R.6 setelah perubahan | PASS, 83 dari 83 |
+| Matriks resolusi dan skala, termasuk panel capture | PASS, 306 dari 306 |
+| Affinity Kaelo kembali normal setelah capture | PASS |
+| Audit tulis disk, network, input injection, log judul di `src` | PASS, berbasis pencarian kata kunci |
+| `pip check` | PASS |
+| OBS tidak di-maximize, OBS di monitor kedua, skala 100% dan 125% asli | NOT TESTED |
+| Screen reader membaca preview | NOT TESTED |
+
+### Bug yang ditemukan dan diperbaiki
+
+- Taskbar auto-hide menyisakan garis 2 px yang membuat OBS maximize dianggap tertutup. Potongan setipis 4 px sekarang diabaikan, ada regression test.
+- Teks privasi compact yang baru memakan baris kedua dan mengurangi area baca layar pendek. Dipendekkan.
+- Test baru sempat membuat pytest crash (access violation) karena widget dibuang garbage collector. Sekarang dihapus lewat Qt.
+- Jendela uji R.6 tertinggal jalan karena Python venv adalah launcher. Harness sekarang menutup pohon prosesnya.
+
+### Isu diketahui
+
+- Capture berjalan di thread GUI, sekitar 30 sampai 120 ms. Cukup untuk tombol manual, perlu dipindah ke worker bila dipanggil otomatis di CP7.
+- Overlay tembus klik milik aplikasi lain tidak dihitung menutupi OBS. Kalau overlay itu menggambar sesuatu di atas OBS, gambarnya ikut terambil.
+- Judul OBS yang panjang terpotong tanpa elipsis di dialog. Judul utuh ada di tooltip.
+
+### Cek manual pemilik
+
+1. Tutup OBS, lalu `python -m kaelo.main`. Klik **Pandu aku di layar**. Dialog menulis "OBS Studio belum terbuka" dan Mulai menampilkan petunjuk.
+2. Buka OBS, klik **Muat ulang**. Jendela OBS muncul di daftar. Centang, lalu Mulai.
+3. Di compact, klik **Ambil contoh layar**. Preview OBS muncul tanpa kotak DEMO dan tanpa compact di dalamnya.
+4. Taruh jendela lain menutupi sebagian OBS, klik **Ambil ulang**. Kaelo menolak dan memintamu membawa OBS ke depan.
+5. Minimize OBS, coba lagi. Kaelo menolak dengan pesan minimize.
+6. Akhiri panduan, lalu mulai lagi. Preview lama sudah hilang.
+7. Selama langkah di atas, rekam layar dengan OBS atau Snipping Tool. Kaelo tetap terlihat di rekaman.
 
 ## CP2-R.6: Testing & Visual QA (22 November 2026)
 

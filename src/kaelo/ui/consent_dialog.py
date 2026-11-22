@@ -2,8 +2,11 @@
 
 Memakai open(), bukan exec(): tanpa event loop bersarang, sehingga menutup Kaelo saat
 dialog terbuka tetap aman.
+
+Daftar jendela hanya berisi OBS Studio (CP3). Judul jendela aplikasi lain tidak dibaca.
 """
 
+from collections.abc import Callable
 from math import ceil
 
 from PySide6.QtCore import QPoint, QRect, QSize, Qt, QTimer
@@ -18,7 +21,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from kaelo.tutor.controller import DEMO_TARGET
+from kaelo.screen.windows import TargetWindow
 from kaelo.ui.theme import ButtonVariant, ControlHeight, Space
 from kaelo.ui.title_bar import style_title_bar
 from kaelo.ui.widgets import ContentScroll, Divider, TextLabel, create_button
@@ -33,8 +36,14 @@ WHAT_HAPPENS = (
     "Kotak itu area contoh, bukan posisi tombol yang sebenarnya."
 )
 GOAL = "Menambahkan webcam ke OBS"
-TARGET_HELP = "Pilihan simulasi. Kaelo belum membaca jendela yang terbuka di komputermu."
-PRIVACY_NOW = "Di demo ini layar tidak diambil dan tidak dikirim."
+TARGET_HELP = "Hanya jendela OBS Studio yang ditampilkan. Judul jendela lain tidak dibaca."
+NO_TARGET = "OBS Studio belum terbuka"
+TARGET_MISSING = "Buka OBS Studio, lalu klik Muat ulang."
+RELOAD = "Muat ulang"
+PRIVACY_NOW = (
+    "Gambar jendela ini hanya diambil saat kamu menekan Ambil contoh layar. "
+    "Gambarnya tetap di komputer ini, tidak disimpan dan tidak dikirim."
+)
 PRIVACY_LATER = (
     "Saat AI tersedia, gambar jendela pilihanmu bisa dikirim ke Gemini dan "
     "izin akan diminta lagi."
@@ -61,8 +70,10 @@ def dialog_geometry(
 class ConsentDialog(QDialog):
     """Selalu mulai tanpa centang. Izin sesi lalu tidak pernah dipakai ulang."""
 
-    def __init__(self, owner: QWidget) -> None:
+    def __init__(self, owner: QWidget, find_targets: Callable[[], list[TargetWindow]]) -> None:
         super().__init__(owner)
+        self._find_targets = find_targets
+        self._targets: list[TargetWindow] = []
         self.setWindowTitle("Izin panduan Kaelo")
         self.setWindowModality(Qt.WindowModality.WindowModal)
         self.setAccessibleDescription(f"{WHAT_HAPPENS} {PRIVACY_NOW}")
@@ -82,12 +93,13 @@ class ConsentDialog(QDialog):
         self.start_button.setDefault(True)
 
         self.agree.toggled.connect(self._clear_error)
+        self.reload_button.clicked.connect(self.reload_targets)
         self.cancel_button.clicked.connect(self.reject)
         self.start_button.clicked.connect(self._try_start)
 
     def ask(self) -> None:
         self.agree.setChecked(False)
-        self.target_select.setCurrentIndex(0)
+        self.reload_targets()
         self._clear_error()
         fits = self._place()
         self.open()
@@ -100,8 +112,24 @@ class ConsentDialog(QDialog):
             self.body.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
             self.body.setFocus()
 
-    def selected_target(self) -> str:
-        return self.target_select.currentText()
+    def selected_target(self) -> TargetWindow | None:
+        index = self.target_select.currentIndex()
+        if not self._targets or index < 0:
+            return None
+        return self._targets[index]
+
+    def reload_targets(self) -> None:
+        self._targets = self._find_targets()
+        self.target_select.clear()
+        if self._targets:
+            for index, target in enumerate(self._targets):
+                self.target_select.addItem(target.title)
+                # Judul OBS panjang terpotong di combo. Tooltip menampilkan utuhnya.
+                self.target_select.setItemData(index, target.title, Qt.ItemDataRole.ToolTipRole)
+        else:
+            self.target_select.addItem(NO_TARGET)
+        self.target_select.setEnabled(bool(self._targets))
+        self.target_error.hide()
 
     def _build_body(self) -> ContentScroll:
         body = ContentScroll("Penjelasan izin panduan")
@@ -120,14 +148,28 @@ class ConsentDialog(QDialog):
 
         target_label = TextLabel("Jendela aplikasi", "field")
         self.target_select = QComboBox()
-        self.target_select.addItem(DEMO_TARGET)
+        # Judul OBS bisa panjang. Tanpa ini combo melebarkan dialog keluar layar.
+        self.target_select.setSizeAdjustPolicy(
+            QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
+        )
+        self.target_select.setMinimumContentsLength(12)
         self.target_select.setAccessibleName(target_label.text())
         self.target_select.setAccessibleDescription(TARGET_HELP)
         self.target_select.setMinimumHeight(ControlHeight.NORMAL)
         target_label.setBuddy(self.target_select)
+        self.reload_button = create_button(RELOAD)
+        self.reload_button.setMinimumHeight(ControlHeight.NORMAL)
+        self.reload_button.setAccessibleDescription("Cari lagi jendela OBS Studio yang terbuka.")
+        target_row = QHBoxLayout()
+        target_row.setSpacing(Space.S)
+        target_row.addWidget(self.target_select, stretch=1)
+        target_row.addWidget(self.reload_button)
         column.addWidget(target_label)
-        column.addWidget(self.target_select)
+        column.addLayout(target_row)
         column.addWidget(TextLabel(TARGET_HELP, "caption"))
+        self.target_error = TextLabel(TARGET_MISSING, "error")
+        column.addWidget(self.target_error)
+        self.target_error.hide()
         column.addSpacing(Space.M)
 
         column.addWidget(TextLabel("Privasi", "field"))
@@ -162,6 +204,12 @@ class ConsentDialog(QDialog):
         return footer
 
     def _try_start(self) -> None:
+        if self.selected_target() is None:
+            self.target_error.show()
+            self.reload_button.setFocus()
+            QTimer.singleShot(0, lambda: self._reveal(self.target_error))
+            QAccessible.updateAccessibility(QAccessibleAnnouncementEvent(self, TARGET_MISSING))
+            return
         if self.agree.isChecked():
             self.accept()
             return
@@ -169,12 +217,12 @@ class ConsentDialog(QDialog):
         self.agree.setAccessibleDescription(f"{AGREE_MISSING} {AGREE_HELP}")
         self.agree.setFocus()
         # Tinggi isi baru berubah setelah event loop memproses label error.
-        QTimer.singleShot(0, self._reveal_error)
+        QTimer.singleShot(0, lambda: self._reveal(self.error))
         QAccessible.updateAccessibility(QAccessibleAnnouncementEvent(self, AGREE_MISSING))
 
-    def _reveal_error(self) -> None:
-        if self.error.isVisible():
-            self.body.ensureWidgetVisible(self.error, 0, Space.S)
+    def _reveal(self, label: QWidget) -> None:
+        if label.isVisible():
+            self.body.ensureWidgetVisible(label, 0, Space.S)
 
     def _clear_error(self, *_: object) -> None:
         self.error.hide()
@@ -195,7 +243,7 @@ class ConsentDialog(QDialog):
         # Cadangkan garis fokus area scroll dan ruang untuk pesan error.
         inner = WIDTH - 2 * Space.XS
         content = self._page.layout().totalHeightForWidth(inner)
-        error = self.error.heightForWidth(inner - 2 * Space.XL) + Space.XS
+        error = 2 * (self.error.heightForWidth(inner - 2 * Space.XL) + Space.XS)
         fixed = self._divider.height() + self._footer.sizeHint().height() + Space.S
         preferred = QSize(WIDTH, ceil(content + error + fixed))
 

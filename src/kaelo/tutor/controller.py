@@ -1,7 +1,7 @@
-"""State machine sesi panduan (mock CP2-R.5). Tanpa window, capture, atau jaringan.
+"""State machine sesi panduan. Tanpa window, capture, atau jaringan.
 
-Baru state PRD §6.3 yang sudah punya perilaku. CAPTURING, ANALYZING, dan state setelahnya
-menyusul bersama CP3 sampai CP8.
+Baru state PRD §6.3 yang sudah punya perilaku. Capture CP3 terjadi sekejap atas permintaan
+pengguna dan tidak mengubah state. ANALYZING dan state setelahnya menyusul di CP5 sampai CP8.
 """
 
 import logging
@@ -10,9 +10,9 @@ from enum import StrEnum
 
 from PySide6.QtCore import QObject, Signal
 
-logger = logging.getLogger("kaelo")
+from kaelo.screen.windows import TargetWindow
 
-DEMO_TARGET = "OBS Studio (simulasi)"
+logger = logging.getLogger("kaelo")
 
 
 class State(StrEnum):
@@ -55,7 +55,7 @@ class GuidanceController(QObject):
     def __init__(self, parent: QObject | None = None) -> None:
         super().__init__(parent)
         self._state = State.IDLE
-        self._target: str | None = None
+        self._target: TargetWindow | None = None
 
     @property
     def state(self) -> State:
@@ -66,7 +66,7 @@ class GuidanceController(QObject):
         return self._state in (State.WAITING_FOR_USER, State.PAUSED)
 
     @property
-    def target(self) -> str | None:
+    def target(self) -> TargetWindow | None:
         """Jendela yang diizinkan untuk sesi ini. None berarti tidak ada izin."""
         return self._target
 
@@ -79,8 +79,8 @@ class GuidanceController(QObject):
             return False
         return self._move_to(State.CONSENT_REQUIRED)
 
-    def grant_consent(self, target: str) -> bool:
-        if self._state is not State.CONSENT_REQUIRED or target != DEMO_TARGET:
+    def grant_consent(self, target: TargetWindow | None) -> bool:
+        if self._state is not State.CONSENT_REQUIRED or target is None:
             return False
         self._target = target
         return self._move_to(State.WAITING_FOR_USER)

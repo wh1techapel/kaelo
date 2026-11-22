@@ -74,6 +74,8 @@ def main() -> int:
 def _open_kaelo(app: "QApplication") -> tuple[list["QObject"], Callable[[], None]]:
     from PySide6.QtCore import Qt
 
+    from kaelo.screen.capture import CaptureService, DisplayAffinityShield, MssGrabber
+    from kaelo.screen.windows import Win32Windows
     from kaelo.tutor.controller import GuidanceController
     from kaelo.tutor.demo_replies import DemoResponder
     from kaelo.tutor.session import ConversationSession
@@ -88,7 +90,17 @@ def _open_kaelo(app: "QApplication") -> tuple[list["QObject"], Callable[[], None
     main_window = MainWindow(session, responder)
     compact = CompactWindow(session, responder)
     overlay = OverlayWindow()
-    coordinator = WindowCoordinator(main_window, compact, overlay, controller, leave=app.exit)
+    windows = Win32Windows()
+    capture = CaptureService(windows, MssGrabber(), DisplayAffinityShield())
+    coordinator = WindowCoordinator(
+        main_window,
+        compact,
+        overlay,
+        controller,
+        find_targets=windows.find_targets,
+        capture=capture,
+        leave=app.exit,
+    )
 
     # Coordinator yang menentukan kapan keluar. Kalau semua window sampai tertutup tanpa
     # lewat coordinator, lastWindowClosed mencegah proses hidup tanpa UI.

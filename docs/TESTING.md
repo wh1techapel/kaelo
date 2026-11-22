@@ -7,6 +7,7 @@ Tiga lapis uji. Jalankan dari folder project dengan `.venv` aktif.
 | Unit dan UI offscreen | `python -m pytest` | Tidak | Setiap perubahan |
 | Matriks resolusi dan skala | `python tools/qa/run_matrix.py debug/matrix` | Tidak | Perubahan layout atau ukuran |
 | Jendela asli | `$env:PYTHONPATH = "src"; python tools/qa/qa_realwin.py debug/realwin 10` | Ya, merebut fokus dan kursor sekitar 75 detik | Perubahan window, fokus, atau overlay. Hanya saat PC tidak dipakai |
+| Capture asli | `$env:PYTHONPATH = "src"; python tools/qa/qa_capture.py debug/capture` | Ya, sekitar 20 detik, tanpa menggerakkan kursor | Perubahan `screen/`. Tambahkan `--obs` saat OBS terbuka |
 
 Hasil matriks dan jendela asli (PNG dan JSON) masuk `debug/`, yang tidak ikut Git. Screenshot hanya hasil render widget Kaelo, bukan tangkapan layar.
 
@@ -15,6 +16,8 @@ Hasil matriks dan jendela asli (PNG dan JSON) masuk `debug/`, yang tidak ikut Gi
 - **Offscreen** mengabaikan `WindowDoesNotAcceptFocus` dan menarik jendela yang berada di luar layar virtualnya. Fokus dan posisi di luar layar hanya bisa dipercaya dari uji jendela asli.
 - **Matriks** mensimulasikan ukuran layar dan skala lewat konfigurasi offscreen. Taskbar dianggap 48 px di bawah. High Contrast disimulasikan dengan palette kosong, bukan tema Windows.
 - **Jendela asli** memakai `SendInput`, yang melewati hit test dan antrean input Windows yang sama dengan mouse fisik. Tetap bukan tangan pemilik, dan target klik tembus adalah jendela Qt di proses lain, bukan OBS.
+- **Capture asli** tanpa `--obs` memakai jendela berwarna polos di proses lain sebagai pengganti OBS. Dengan `--obs`, isi gambar OBS tidak disimpan: yang diperiksa hanya ukuran, bukan hitam, dan tidak ada piksel highlight Kaelo.
+- `qa_realwin.py` dan matriks mengganti daftar jendela dengan OBS palsu, supaya alur jendela tidak bergantung pada OBS yang terbuka.
 - Screen reader, logoff Windows, monitor kedua, dan setting skala atau High Contrast Windows yang sebenarnya hanya bisa dicek manual.
 
 ## Hasil CP2-R.6 (22 November 2026)

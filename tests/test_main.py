@@ -287,6 +287,10 @@ from kaelo.ui.quick_actions import Action
 
 app = QApplication([])
 
+# Test tidak boleh bergantung pada OBS yang sedang terbuka di PC ini.
+from kaelo.screen.windows import TargetWindow, Win32Windows
+Win32Windows.find_targets = lambda self: [TargetWindow(1, 1, "OBS uji")]
+
 def find(kind):
     return next(w for w in app.topLevelWidgets() if isinstance(w, kind))
 

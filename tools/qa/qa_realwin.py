@@ -126,6 +126,11 @@ def type_text(text: str) -> None:
         _send(_key(scan=ord(char), flags=UNICODE), _key(scan=ord(char), flags=UNICODE | KEYUP))
 
 
+def stop_tree(process: subprocess.Popen) -> None:
+    """Python di venv adalah launcher. terminate() saja meninggalkan proses jendelanya."""
+    subprocess.run(["taskkill", "/T", "/F", "/PID", str(process.pid)], capture_output=True)
+
+
 def hwnd(widget) -> int:
     return int(widget.winId())
 
@@ -340,7 +345,7 @@ class Driver:
         self.invariants("Esc")
         click(self.center(self.compact.pause_button))
         yield 600
-        self.target.terminate()
+        stop_tree(self.target)
         yield 800
 
         # Drag lewat title bar
@@ -433,6 +438,10 @@ def run() -> int:
     from PySide6.QtCore import QTimer
 
     import kaelo.main as entry
+    from kaelo.screen.windows import TargetWindow, Win32Windows
+
+    # Uji alur jendela tidak bergantung pada OBS. Capture asli diuji di qa_capture.py.
+    Win32Windows.find_targets = lambda self: [TargetWindow(1, 1, "OBS uji")]
 
     original = entry._open_kaelo
     holder: dict = {}
@@ -463,8 +472,8 @@ def run() -> int:
     code = entry.main()
     driver = holder["driver"]
     driver.check("keluar: exit code 0", code == 0, code)
-    if driver.target and driver.target.poll() is None:
-        driver.target.kill()
+    if driver.target:
+        stop_tree(driver.target)
     passed = sum(r["ok"] for r in driver.results)
     summary = {"passed": passed, "total": len(driver.results), "seconds": round(time.monotonic() - started),
                "results": driver.results}

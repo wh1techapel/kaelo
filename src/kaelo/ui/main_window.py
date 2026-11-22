@@ -57,7 +57,7 @@ MODE_DEMO = "Mode demo"
 GUIDANCE_PAUSED = "Panduan terjeda"
 GUIDE = "Pandu aku di layar"
 BACK_TO_GUIDE = "Kembali ke panduan"
-PRIVACY = "Layar tidak diambil dan tidak ada data yang dikirim."
+PRIVACY = "Layar hanya diambil saat kamu minta. Tidak ada data yang dikirim."
 
 LEARN_EXAMPLE = "Bantu tambahkan webcam ke OBS"
 FIX_TEMPLATE = "Aku punya masalah di OBS.\nYang terjadi: \nYang sudah aku coba: "

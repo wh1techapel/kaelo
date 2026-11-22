@@ -1,14 +1,15 @@
 """Test dialog izin sesi demo (FR-03)."""
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 
 import pytest
 from PySide6.QtCore import QPoint, QRect, QSize, Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QLabel, QStyle, QStyleOptionButton, QWidget
 
-from kaelo.tutor.controller import DEMO_TARGET
-from kaelo.ui.consent_dialog import ConsentDialog, dialog_geometry
+from screen_fakes import OBS, FakeWindows
+
+from kaelo.ui.consent_dialog import NO_TARGET, TARGET_MISSING, ConsentDialog, dialog_geometry
 from kaelo.ui.theme import EMBER, apply_theme, install_theme
 
 
@@ -20,7 +21,7 @@ def dialog(qapp: QApplication, request: pytest.FixtureRequest) -> Iterator[Conse
     owner = QWidget()
     owner.resize(700, 600)
     owner.show()
-    consent = ConsentDialog(owner)
+    consent = ConsentDialog(owner, FakeWindows().find_targets)
     consent.ask()
     settle(qapp)
     yield consent
@@ -55,23 +56,108 @@ def test_dialog_is_honest_about_the_demo(dialog: ConsentDialog) -> None:
     text = all_text(dialog)
 
     assert "demo" in text.lower()
-    assert "tidak diambil" in text
-    assert "tidak dikirim" in text
+    assert "hanya diambil saat kamu menekan" in text
+    assert "tidak disimpan dan tidak dikirim" in text
     assert "bukan posisi tombol" in text
     # PRD §6.1: pengguna diberi tahu apa yang terjadi saat AI sungguhan dipakai.
     assert "izin akan diminta lagi" in text
 
 
 def test_screen_reader_hears_the_terms_on_open(dialog: ConsentDialog) -> None:
-    assert "tidak diambil" in dialog.accessibleDescription()
+    assert "tidak dikirim" in dialog.accessibleDescription()
     assert "bukan posisi tombol" in dialog.accessibleDescription()
 
 
-def test_only_a_labelled_simulated_window_can_be_chosen(dialog: ConsentDialog) -> None:
+def test_only_obs_windows_are_offered(dialog: ConsentDialog) -> None:
     options = [dialog.target_select.itemText(i) for i in range(dialog.target_select.count())]
 
-    assert options == [DEMO_TARGET]
-    assert "simulasi" in options[0].lower()
+    assert options == [OBS.title]
+    assert dialog.target_select.isEnabled()
+    assert "Judul jendela lain tidak dibaca" in all_text(dialog)
+
+
+@pytest.fixture
+def make_dialog(qapp: QApplication) -> Iterator[Callable[[FakeWindows], ConsentDialog]]:
+    owners: list[QWidget] = []
+
+    def make(windows: FakeWindows) -> ConsentDialog:
+        owner = QWidget()
+        owner.resize(700, 600)
+        owner.show()
+        owners.append(owner)
+        consent = ConsentDialog(owner, windows.find_targets)
+        consent.ask()
+        settle(qapp)
+        return consent
+
+    yield make
+    # Dihapus lewat Qt. Kalau diserahkan ke garbage collector, widget setengah terhapus
+    # membuat setFont berikutnya crash (access violation).
+    for owner in owners:
+        owner.close()
+        owner.deleteLater()
+    settle(qapp)
+
+
+def test_without_obs_the_dialog_says_so_and_refuses_to_start(
+    qapp: QApplication, make_dialog: Callable[[FakeWindows], ConsentDialog]
+) -> None:
+    windows = FakeWindows(targets=[])
+    dialog = make_dialog(windows)
+    results = outcomes(dialog)
+    dialog.agree.setChecked(True)
+
+    dialog.start_button.click()
+    settle(qapp)
+
+    assert dialog.target_select.currentText() == NO_TARGET
+    assert not dialog.target_select.isEnabled()
+    assert dialog.selected_target() is None
+    assert dialog.target_error.isVisible()
+    assert dialog.target_error.text() == TARGET_MISSING
+    assert results == []
+    assert qapp.focusWidget() is dialog.reload_button
+
+
+def test_reload_finds_obs_after_it_is_opened(
+    qapp: QApplication, make_dialog: Callable[[FakeWindows], ConsentDialog]
+) -> None:
+    windows = FakeWindows(targets=[])
+    dialog = make_dialog(windows)
+    dialog.start_button.click()
+    windows.targets = [OBS]
+
+    dialog.reload_button.click()
+    settle(qapp)
+
+    assert dialog.selected_target() == OBS
+    assert not dialog.target_error.isVisible()
+
+
+def test_every_open_reads_the_window_list_again(
+    qapp: QApplication, make_dialog: Callable[[FakeWindows], ConsentDialog]
+) -> None:
+    windows = FakeWindows()
+    dialog = make_dialog(windows)
+    dialog.reject()
+    second = OBS.__class__(handle=202, process_id=8, title="OBS 32.1.2 - Kedua")
+    windows.targets = [OBS, second]
+
+    dialog.ask()
+    settle(qapp)
+    dialog.target_select.setCurrentIndex(1)
+
+    assert dialog.selected_target() == second
+
+
+def test_long_window_title_does_not_widen_the_dialog(
+    qapp: QApplication, make_dialog: Callable[[FakeWindows], ConsentDialog]
+) -> None:
+    long_title = OBS.__class__(handle=303, process_id=9, title="OBS " + "Profil panjang " * 30)
+    dialog = make_dialog(FakeWindows(targets=[long_title]))
+
+    assert dialog.width() <= 440
+    assert dialog.target_select.width() < dialog.width()
 
 
 def test_consent_starts_unchecked_and_focused(qapp: QApplication, dialog: ConsentDialog) -> None:
@@ -124,7 +210,7 @@ def test_keyboard_can_agree_and_start(qapp: QApplication, dialog: ConsentDialog)
     QTest.keyClick(dialog.agree, Qt.Key.Key_Return)
 
     assert results == ["accepted"]
-    assert dialog.selected_target() == DEMO_TARGET
+    assert dialog.selected_target() == OBS
 
 
 def test_empty_checkbox_is_visible(qapp: QApplication, dialog: ConsentDialog) -> None:

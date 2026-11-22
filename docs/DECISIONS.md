@@ -111,3 +111,15 @@
 - **Posisi compact:** sesi baru di tepi kanan layar main. Setelah Perbesar, posisi hasil drag dipertahankan.
 - **Keluar:** `quitOnLastWindowClosed` mati. Ctrl+C lewat `shutdown`, dan `lastWindowClosed` menjadi pengaman supaya tidak ada proses tanpa UI.
 - **Batas demo:** hanya langkah 1 dengan kotak berlabel DEMO. Perpindahan langkah tetap milik CP4.
+
+## D-013: Jendela target dan capture
+
+- **Tanggal:** 22 November 2026
+- **Dasar:** jawaban pemilik saat perencanaan CP3 dan perintah "Lanjut CP3".
+- **Menggantikan:** PRD bagian Prinsip teknis ("sembunyikan highlight sesaat selama capture") dan CP3 poin 3, serta pilihan jendela simulasi di D-012.
+- **Daftar jendela:** hanya jendela proses `obs64.exe` yang dibaca judulnya. Judul aplikasi lain tidak pernah dibaca. Tanpa OBS, panduan tidak bisa dimulai.
+- **Capture:** MSS mengambil wilayah jendela OBS dalam piksel fisik. Jendela Kaelo yang terlihat diberi `WDA_EXCLUDEFROMCAPTURE` hanya selama gambar diambil, lalu dikembalikan. Kaelo tetap terlihat di rekaman layar pengguna dan highlight tidak berkedip. Butuh Windows 10 2004 atau lebih baru; kalau gagal, capture ditolak.
+- **Tertutup jendela lain:** MSS mengambil apa yang tampil, jadi capture ditolak bila ada jendela proses lain di atas OBS. Menu dan dialog OBS sendiri boleh. Jendela tembus klik (overlay seperti NVIDIA) dan potongan setipis 4 px (sisa taskbar auto-hide) tidak dihitung.
+- **Penyimpanan:** gambar hanya di memori, dibuang saat panduan diakhiri. Tidak ada log judul atau isi gambar.
+- **UI:** tombol Ambil contoh layar dan preview ada di compact. Izin kirim ke AI tampil tapi nonaktif sampai CP5.
+- **Pengecualian urutan:** CP3 dimulai sebelum cek manual CP2-R atas persetujuan pemilik. Cek itu tetap wajib sebelum CP5.

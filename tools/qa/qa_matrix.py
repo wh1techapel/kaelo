@@ -35,12 +35,35 @@ def fully_visible(widget):
     return window.rect().contains(rect) and widget.visibleRegion().boundingRect().size() == widget.size()
 
 
+def fake_obs_and_capture():
+    """Matriks offscreen tidak punya OBS. Gambar sintetis menggantikan capture asli."""
+    from datetime import datetime
+
+    from PySide6.QtCore import QPoint
+    from PySide6.QtGui import QColor, QImage
+
+    from kaelo.screen.capture import CaptureService, Snapshot
+    from kaelo.screen.windows import TargetWindow, Win32Windows
+
+    Win32Windows.find_targets = lambda self: [
+        TargetWindow(1, 1, "OBS 32.1.2 - Profil: Untitled - Adegan: Untitled")
+    ]
+
+    def capture(self, target, handles):
+        image = QImage(1600, 900, QImage.Format.Format_RGB32)
+        image.fill(QColor("#2B2E38"))
+        return Snapshot(image, QRect(0, 0, 1600, 900), QPoint(0, 0), 1.5, datetime.now())
+
+    CaptureService.capture = capture
+
+
 def main():
     import kaelo.main as entry
     from kaelo.ui.overlay_demo import demo_rect
     from kaelo.ui.theme import apply_theme, install_theme
 
     app = QApplication([])
+    fake_obs_and_capture()
     entry._set_taskbar_identity()
     install_theme(app)
     if THEME == "hc":
@@ -86,6 +109,20 @@ def main():
     check("compact: highlight dan label tidak tertutup compact", not lit.intersects(frame), (lit, frame))
     check("compact: highlight di dalam layar", app.primaryScreen().geometry().contains(lit), lit)
     compact.grab().save(str(OUT / f"{LABEL}-{THEME}-compact.png"))
+
+    panel = compact.snapshot
+    compact.conversation.ensureWidgetVisible(panel.capture_button)
+    settle(app)
+    check("compact: tombol Ambil contoh layar terjangkau", fully_visible(panel.capture_button))
+    panel.capture_button.click()
+    settle(app)
+    check("capture: preview dan keterangan tampil", panel.preview.isVisible()
+          and panel.preview.height() > 0 and panel.details.isVisible())
+    check("capture: preview tidak lebih lebar dari compact",
+          panel.preview.width() <= compact.width())
+    compact.conversation.ensureWidgetVisible(panel.preview)
+    settle(app)
+    compact.grab().save(str(OUT / f"{LABEL}-{THEME}-capture.png"))
 
     compact.expand_button.click()
     settle(app)

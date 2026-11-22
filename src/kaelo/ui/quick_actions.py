@@ -36,7 +36,7 @@ UNAVAILABLE_NOTE = (
     "Panduan layar masih demo. Penjelasan layar dan lampiran belum tersedia. "
     "Dokumen di luar cakupan versi ini."
 )
-GUIDE_HELP = "Demo dengan izin per sesi. Layar tidak diambil."
+GUIDE_HELP = "Demo dengan izin per sesi. Hanya jendela OBS yang bisa diambil gambarnya."
 
 
 def balanced_rows(widths: list[int], available: int, gap: int) -> list[list[int]]:

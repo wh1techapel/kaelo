@@ -9,6 +9,9 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QWidget
 from shiboken6 import delete
 
+from screen_fakes import FakeScreen
+
+from kaelo.screen.windows import Problem
 from kaelo.tutor.controller import DEMO_STEP, GuidanceController, State
 from kaelo.tutor.demo_replies import DemoResponder
 from kaelo.tutor.session import ConversationSession
@@ -30,6 +33,7 @@ class Kaelo:
     overlay: OverlayWindow
     coordinator: WindowCoordinator
     exits: list[bool]
+    screen: FakeScreen
 
 
 def settle(qapp: QApplication) -> None:
@@ -47,13 +51,20 @@ def kaelo(qapp: QApplication) -> Iterator[Kaelo]:
     compact = CompactWindow(session, responder)
     overlay = OverlayWindow()
     exits: list[bool] = []
+    screen = FakeScreen()
     coordinator = WindowCoordinator(
-        main, compact, overlay, controller, leave=lambda: exits.append(True)
+        main,
+        compact,
+        overlay,
+        controller,
+        find_targets=screen.windows.find_targets,
+        capture=screen.service(),
+        leave=lambda: exits.append(True),
     )
     main.show()
     main.activateWindow()
     settle(qapp)
-    yield Kaelo(session, controller, main, compact, overlay, coordinator, exits)
+    yield Kaelo(session, controller, main, compact, overlay, coordinator, exits, screen)
     for item in (coordinator, overlay, compact, main, controller, session):
         delete(item)
     settle(qapp)
@@ -609,3 +620,105 @@ def test_hundred_switches_never_leave_zero_or_two_windows(
     settle(qapp)
     after = len(kaelo.main.findChildren(QObject)) + len(kaelo.compact.findChildren(QObject))
     assert after <= children + 4  # tidak menumpuk objek tiap perpindahan
+
+
+# Contoh layar (CP3)
+
+
+def capture_button(kaelo: Kaelo):
+    return kaelo.compact.snapshot.capture_button
+
+
+def test_capture_is_offered_only_during_a_consented_session(
+    qapp: QApplication, kaelo: Kaelo
+) -> None:
+    assert not kaelo.compact.snapshot.isVisibleTo(kaelo.compact)
+
+    start(qapp, kaelo)
+
+    assert capture_button(kaelo).isVisible()
+    assert kaelo.controller.target == kaelo.screen.windows.targets[0]
+
+
+def test_capture_shows_a_local_preview(qapp: QApplication, kaelo: Kaelo) -> None:
+    start(qapp, kaelo)
+
+    capture_button(kaelo).click()
+    settle(qapp)
+
+    panel = kaelo.compact.snapshot
+    assert panel.preview.isVisible() and panel.preview.has_image
+    assert "1600 x 900 px" in panel.details.text()
+    assert "skala 150%" in panel.details.text()
+    assert "komputer ini" in panel.details.text()
+    assert not panel.send_to_ai.isEnabled()
+    assert not panel.send_to_ai.isChecked()
+
+
+def test_capture_excludes_every_visible_kaelo_window(qapp: QApplication, kaelo: Kaelo) -> None:
+    start(qapp, kaelo)
+
+    capture_button(kaelo).click()
+
+    excluded = kaelo.screen.shield.excluded[-1]
+    assert int(kaelo.compact.winId()) in excluded
+    assert int(kaelo.overlay.winId()) in excluded  # highlight tidak boleh ikut terekam
+    assert kaelo.screen.shield.restored[-1] == excluded
+
+
+def test_covered_obs_is_explained_and_old_preview_dropped(
+    qapp: QApplication, kaelo: Kaelo
+) -> None:
+    start(qapp, kaelo)
+    capture_button(kaelo).click()
+    kaelo.screen.windows.problem = Problem.COVERED
+
+    capture_button(kaelo).click()
+    settle(qapp)
+
+    panel = kaelo.compact.snapshot
+    assert panel.problem.isVisible()
+    assert "jendela lain di atas OBS" in panel.problem.text()
+    assert not panel.preview.isVisible()
+    assert not panel.preview.has_image
+
+
+@pytest.mark.parametrize("problem", list(Problem))
+def test_every_problem_has_a_message(qapp: QApplication, kaelo: Kaelo, problem: Problem) -> None:
+    start(qapp, kaelo)
+    kaelo.screen.windows.problem = problem
+
+    capture_button(kaelo).click()
+
+    assert kaelo.compact.snapshot.problem.text()
+
+
+def test_ending_the_session_drops_the_image(qapp: QApplication, kaelo: Kaelo) -> None:
+    start(qapp, kaelo)
+    capture_button(kaelo).click()
+
+    kaelo.compact.end_button.click()
+    settle(qapp)
+
+    assert not kaelo.compact.snapshot.preview.has_image
+    assert not kaelo.compact.snapshot.isVisibleTo(kaelo.compact)
+
+
+def test_capture_after_session_end_does_nothing(qapp: QApplication, kaelo: Kaelo) -> None:
+    start(qapp, kaelo)
+    kaelo.controller.stop()
+    grabbed = len(kaelo.screen.grabber.grabbed)
+
+    kaelo.compact.capture_requested.emit()
+
+    assert len(kaelo.screen.grabber.grabbed) == grabbed
+
+
+def test_without_obs_guidance_cannot_start(qapp: QApplication, kaelo: Kaelo) -> None:
+    kaelo.screen.windows.targets = []
+
+    start(qapp, kaelo)
+
+    assert kaelo.controller.state is State.CONSENT_REQUIRED
+    assert kaelo.coordinator.consent.target_error.isVisible()
+    assert kaelo.main.isVisible() and not kaelo.compact.isVisible()

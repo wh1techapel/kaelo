@@ -5,11 +5,13 @@ from collections.abc import Callable, Iterator
 import pytest
 from PySide6.QtWidgets import QApplication
 
-from kaelo.tutor.controller import DEMO_STEP, DEMO_TARGET, GuidanceController, State
+from screen_fakes import OBS
+
+from kaelo.tutor.controller import DEMO_STEP, GuidanceController, State
 
 ACTIONS: dict[str, Callable[[GuidanceController], bool]] = {
     "request": lambda c: c.request_guidance(),
-    "grant": lambda c: c.grant_consent(DEMO_TARGET),
+    "grant": lambda c: c.grant_consent(OBS),
     "decline": lambda c: c.decline_consent(),
     "pause": lambda c: c.pause(),
     "resume": lambda c: c.resume(),
@@ -81,13 +83,10 @@ def test_consent_exists_only_during_a_session(controller: GuidanceController, st
     assert (controller.step is not None) is active
 
 
-@pytest.mark.parametrize("target", ["", " ", "Semua layar", "OBS Studio"])
-def test_consent_is_refused_for_anything_but_the_demo_target(
-    controller: GuidanceController, target: str
-) -> None:
+def test_consent_needs_a_chosen_window(controller: GuidanceController) -> None:
     controller.request_guidance()
 
-    assert not controller.grant_consent(target)
+    assert not controller.grant_consent(None)
     assert controller.state is State.CONSENT_REQUIRED
     assert controller.target is None
 
@@ -99,6 +98,12 @@ def test_consent_is_asked_again_for_the_next_session(controller: GuidanceControl
 
     assert controller.target is None
     assert not controller.resume()
+
+
+def test_target_is_the_chosen_window(controller: GuidanceController) -> None:
+    go_to(controller, State.WAITING_FOR_USER)
+
+    assert controller.target == OBS
 
 
 def test_state_is_final_before_it_is_announced(controller: GuidanceController) -> None:
@@ -116,7 +121,6 @@ def test_state_is_final_before_it_is_announced(controller: GuidanceController) -
 
 def test_demo_step_is_honest() -> None:
     assert (DEMO_STEP.number, DEMO_STEP.total) == (1, 6)
-    assert "simulasi" in DEMO_TARGET.lower()
     assert "bukan posisi tombol" in DEMO_STEP.detail
     assert len(DEMO_STEP.instruction) <= 160  # PRD §8.2
 
@@ -131,4 +135,4 @@ def test_transitions_are_logged_without_content(
     assert "waiting_for_user" in caplog.text
     assert "paused" in caplog.text
     assert DEMO_STEP.instruction not in caplog.text
-    assert DEMO_TARGET not in caplog.text
+    assert OBS.title not in caplog.text

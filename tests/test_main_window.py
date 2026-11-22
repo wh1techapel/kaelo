@@ -71,7 +71,8 @@ def test_home_shows_greeting_and_focuses_the_composer(
 
 def test_home_is_honest_about_demo_and_privacy(window: MainWindow) -> None:
     assert "demo" in window.demo_label.text().lower()
-    assert "tidak ada data yang dikirim" in window.privacy_status.text()
+    assert "Tidak ada data yang dikirim" in window.privacy_status.text()
+    assert "hanya diambil saat kamu minta" in window.privacy_status.text()
     assert "apa saja" not in window.home.subtitle.text().lower()
 
 
