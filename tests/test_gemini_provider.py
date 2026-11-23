@@ -360,3 +360,126 @@ def test_instruction_keeps_the_ai_inside_the_goal() -> None:
 
     assert "stay strictly inside the user's goal" in text
     assert "already looks done" in text
+
+
+class SequenceModels(FakeModels):
+    """Membalas berurutan: exception dilempar, teks dijawab."""
+
+    def __init__(self, replies: list[object]) -> None:
+        super().__init__(None)
+        self.replies = list(replies)
+
+    def generate_content(self, **kwargs: object) -> FakeResponse:
+        self.calls.append(kwargs)
+        reply = self.replies.pop(0)
+        if isinstance(reply, Exception):
+            raise reply
+        return FakeResponse(reply)  # type: ignore[arg-type]
+
+
+def sequence_provider(replies: list[object]) -> tuple[GeminiProvider, SequenceModels, list]:
+    client = FakeClient(None)
+    client.models = SequenceModels(replies)
+    gemini = GeminiProvider("", "m", 30, client=client)
+    waits: list[float] = []
+    gemini.sleep = waits.append
+    return gemini, client.models, waits
+
+
+def test_busy_server_is_retried_once() -> None:
+    gemini, models, waits = sequence_provider([api_error(503, "overloaded", server=True), answer()])
+
+    result = gemini.analyze(REQUEST)
+
+    assert result.status is Status.GUIDE
+    assert len(models.calls) == 2
+    assert len(waits) == 1
+
+
+def test_server_is_not_retried_twice() -> None:
+    busy = api_error(503, "overloaded", server=True)
+    gemini, models, _ = sequence_provider([busy, busy, answer()])
+
+    with pytest.raises(AIError) as caught:
+        gemini.analyze(REQUEST)
+
+    assert caught.value.kind is ErrorKind.SERVER
+    assert len(models.calls) == 2
+
+
+@pytest.mark.parametrize(
+    "error",
+    [api_error(429, "Resource exhausted"), api_error(401, "unauthenticated"), ReadTimeout(),
+     ConnectError()],
+)
+def test_other_failures_are_never_retried(error: Exception) -> None:
+    gemini, models, waits = sequence_provider([error, answer()])
+
+    with pytest.raises(AIError):
+        gemini.analyze(REQUEST)
+
+    assert len(models.calls) == 1
+    assert waits == []
+
+
+def test_thinking_level_is_sent_only_when_set() -> None:
+    client = FakeClient(answer())
+    GeminiProvider("", "m", 30, client=client, thinking_level="low").analyze(REQUEST)
+    plain = FakeClient(answer())
+    GeminiProvider("", "m", 30, client=plain, thinking_level="aneh").analyze(REQUEST)
+
+    assert client.models.calls[0]["config"].thinking_config.thinking_level.value.lower() == "low"
+    assert plain.models.calls[0]["config"].thinking_config is None
+
+
+def test_instruction_prefers_the_primary_control_and_reads_toggles() -> None:
+    text = SYSTEM_INSTRUCTION.lower()
+
+    assert "most direct, primary control" in text
+    assert "play triangle means the media is" in text
+    assert "do not switch to a different control" in text
+    assert "target_label names exactly the element inside box_2d" in text
+
+
+def test_worker_reports_a_retry_from_the_background_thread(qapp: QApplication) -> None:
+    client = FakeClient(None)
+    client.models = SequenceModels([api_error(503, "overloaded", server=True), answer()])
+    gemini = GeminiProvider("", "m", 30, client=client)
+    gemini.sleep = lambda _seconds: None
+    worker = GuidanceWorker(gemini)
+    retries: list[bool] = []
+    results: list[object] = []
+    worker.retrying.connect(lambda: retries.append(True))
+    worker.finished.connect(results.append)
+
+    assert worker.request(REQUEST)
+    assert wait_until(lambda: bool(results), 3000)
+
+    assert retries == [True]
+    assert results[0].status is Status.GUIDE
+
+
+def test_retry_notice_after_cancel_is_dropped(qapp: QApplication) -> None:
+    gate = threading.Event()
+
+    class SlowRetry:
+        is_demo = False
+        needs_image = True
+        supports_back = False
+        label = "x"
+        on_retry = None
+
+        def analyze(self, request: GuidanceRequest):
+            gate.wait(5)
+            self.on_retry()
+            raise AIError(ErrorKind.SERVER)
+
+    worker = GuidanceWorker(SlowRetry())
+    retries: list[bool] = []
+    worker.retrying.connect(lambda: retries.append(True))
+    worker.request(REQUEST)
+    worker.cancel()
+    gate.set()
+    QTest.qWait(100)
+
+    assert retries == []

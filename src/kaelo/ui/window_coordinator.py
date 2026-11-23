@@ -13,6 +13,9 @@ Aturan lifecycle (docs/CP2-R.md):
 - CP6: sebelum melihat, Kaelo membawa jendela target ke depan. Selama sesi, TargetWatcher
   memantau jendela itu: highlight ikut bergeser, dan saat pengguna pindah ke aplikasi lain
   highlight disembunyikan dan compact mengecil menjadi bola Kaelo.
+- R.4 (mode otomatis): tujuan yang diketik di chat langsung memulai panduan. Aplikasinya
+  ditebak dari tujuan (tutor/app_match.py). Izin cukup sekali bila `consent_store` mengingat,
+  lalu dialog hanya muncul untuk memilih aplikasi saat Kaelo tidak yakin.
 """
 
 from functools import partial
@@ -26,11 +29,15 @@ from kaelo.ai.gemini_provider import encode_for_ai
 from kaelo.ai.guidance import Status
 from kaelo.ai.provider import AIError, ErrorKind, GuidanceRequest
 from kaelo.ai.worker import GuidanceWorker
+from kaelo.screen.apps import app_display_name, is_private_app
 from kaelo.screen.capture import CaptureFailure, CaptureService
 from kaelo.screen.coordinates import bbox_to_physical, physical_to_logical
 from kaelo.screen.watcher import Presence, TargetWatcher
 from kaelo.screen.windows import Problem, WindowState, WindowSystem
+from kaelo.tutor.app_match import AppMatch, MatchKind, match_target
+from kaelo.tutor.consent_store import ConsentStore, MemoryConsent, consent_scope
 from kaelo.tutor.controller import GuidanceController, State, Summary
+from kaelo.tutor.session import Conversation
 from kaelo.ui.compact_window import CompactWindow
 from kaelo.ui.consent_dialog import ConsentDialog
 from kaelo.ui.kaelo_bubble import KaeloBubble
@@ -66,6 +73,28 @@ HIGHLIGHT_FAILED = "Kotak tidak bisa ditampilkan di posisi ini. Geser jendelanya
 ACTIVATE_SETTLE_MS = 250
 NO_TARGET_NOTICE = "Kaelo tidak yakin letaknya, jadi tidak ada kotak. Ikuti petunjuk di atas."
 
+# Tahap berpikir yang benar-benar terjadi (R.2). Kata bergilir di atasnya hanya hiasan.
+STAGE_ACTIVATE = "Membawa {app} ke depan"
+STAGE_LOOK = "Melihat jendela {app}"
+STAGE_WAIT_AI = "Menunggu jawaban Gemini"
+STAGE_DEMO = "Menyiapkan langkah contoh"
+STAGE_RETRY = "Gemini sedang sibuk, mencoba sekali lagi"
+
+# Mode otomatis (R.4): jawaban singkat di chat, supaya pengguna tahu apa yang terjadi.
+AUTO_START = "Oke, aku lihat {app} dan tunjukkan langkah pertamanya."
+AUTO_PRIVATE = (
+    "Demi keamananmu, Kaelo tidak pernah melihat pengelola password atau layar keamanan "
+    "Windows. Untuk bagian itu, ikuti panduan resmi aplikasinya."
+)
+AUTO_NOT_OPEN = "Buka {app} dulu. Begitu jendelanya muncul, aku langsung memandu."
+AUTO_STILL_CLOSED = "{app} belum terbuka. Kirim tujuanmu lagi kalau sudah siap."
+AUTO_NOTHING_OPEN = "Belum ada aplikasi yang terbuka. Buka aplikasinya, lalu kirim tujuanmu lagi."
+CONSENT_PER_SESSION = "Diminta setiap kali panduan dimulai."
+CONSENT_MISSING = "Belum diberikan. Kaelo bertanya sekali saat panduan pertama."
+CONSENT_GIVEN = "Sudah diberikan. Kaelo tidak bertanya lagi sampai izin dicabut."
+APP_WAIT_MS = 1000
+APP_WAIT_TICKS = 90  # menunggu aplikasi dibuka paling lama 90 detik
+
 AI_ERRORS = {
     ErrorKind.NO_KEY: "Key Gemini belum diisi. Isi GEMINI_API_KEY di file .env.",
     ErrorKind.BAD_KEY: "Key Gemini ditolak. Periksa GEMINI_API_KEY di file .env.",
@@ -73,7 +102,8 @@ AI_ERRORS = {
     ErrorKind.MODEL: "Model Gemini tidak ditemukan. Periksa GEMINI_MODEL di file .env.",
     ErrorKind.NETWORK: "Tidak bisa terhubung ke Gemini. Periksa internet, lalu coba lagi.",
     ErrorKind.TIMEOUT: "Gemini tidak menjawab dalam 30 detik. Coba lagi.",
-    ErrorKind.SERVER: "Server Gemini sedang bermasalah. Coba lagi sebentar lagi.",
+    # Paling sering 503 "high demand": sudah diulang sekali otomatis sebelum pesan ini.
+    ErrorKind.SERVER: "Gemini sedang sibuk melayani banyak orang. Tunggu sebentar, lalu coba lagi.",
     ErrorKind.BLOCKED: "Gemini menolak membaca gambar ini. Coba dengan tampilan lain.",
     ErrorKind.INVALID: "Jawaban Gemini tidak bisa dipakai. Coba lagi.",
 }
@@ -123,6 +153,7 @@ class WindowCoordinator(QObject):
         windows: WindowSystem,
         capture: CaptureService,
         leave: Callable[[], None],
+        consent_store: ConsentStore | None = None,
     ) -> None:
         super().__init__()
         self._main = main
@@ -142,15 +173,31 @@ class WindowCoordinator(QObject):
         self.bubble = KaeloBubble()
         self._collapsed = False
         self._capture_token = 0  # gambar yang ditunda; token lama berarti sudah basi
+        # Tanpa store: izin per sesi seperti sebelum R.4 (test dan alat uji).
+        self._consent = consent_store or MemoryConsent()
+        ai_label = "" if self._demo else provider.label
+        ai_paid = bool(getattr(provider, "paid", False))
+        self._scope = consent_scope(ai_label, ai_paid)
+        self._pending_match: AppMatch | None = None
+        self._goal_conversation: Conversation | None = None
+        self._waiting_goal = ""
+        self._waiting_app = ""
+        self._wait_ticks = 0
+        self._wait_timer = QTimer(self)
+        self._wait_timer.setInterval(APP_WAIT_MS)
+        self._wait_timer.timeout.connect(self._check_waited_app)
         self.consent = ConsentDialog(
             main,
-            windows.find_targets,
-            ai_label="" if self._demo else provider.label,
-            ai_paid=bool(getattr(provider, "paid", False)),
+            self._find_targets,
+            ai_label=ai_label,
+            ai_paid=ai_paid,
+            remember=self._consent.remembers,
         )
         compact.set_mode(ai=not self._demo, can_go_back=provider.supports_back)
 
         main.guide_requested.connect(self._guide)
+        main.goal_submitted.connect(self._on_goal)
+        main.consent_revoke_requested.connect(self._revoke_consent)
         main.end_guidance_requested.connect(controller.stop)
         main.close_requested.connect(self.shutdown)
         compact.pause_requested.connect(controller.pause)
@@ -169,14 +216,17 @@ class WindowCoordinator(QObject):
         controller.analysis_requested.connect(self._analyze)
         self.worker.finished.connect(controller.receive)
         self.worker.failed.connect(controller.fail)
+        self.worker.retrying.connect(self._on_retrying)
         self.watcher.changed.connect(self._on_watch)
         self.bubble.clicked.connect(self._return_to_guide)
+        self._refresh_consent_status()
 
     def shutdown(self) -> None:
         """Bersihkan sesi lalu keluar. Aman dipanggil lebih dari sekali."""
         if self._left:
             return
         self._left = True
+        self._wait_timer.stop()
         self.worker.cancel()
         self.watcher.stop()
         self._controller.stop()
@@ -199,12 +249,111 @@ class WindowCoordinator(QObject):
 
     def _guide(self) -> None:
         if not self._controller.is_active:
-            self._controller.request_guidance(self._main.session.latest_request())
+            goal = self._main.session.latest_request()
+            match = match_target(goal, self._find_targets())
+            usable = match.kind in (MatchKind.FOUND, MatchKind.CHOOSE)
+            self._pending_match = match if usable else None
+            self._goal_conversation = None
+            self._controller.request_guidance(goal)
         elif not self._controller.resume():
             self._show_compact()  # selesai, menunggu AI, atau error: kembali ke compact
 
+    # Mode otomatis (R.4)
+
+    def _find_targets(self) -> list:
+        """Jendela yang boleh dipandu. Aplikasi privat tidak pernah ditawarkan (D-016)."""
+        return [t for t in self._windows.find_targets() if not is_private_app(t.process_name)]
+
+    def _on_goal(self, conversation: Conversation) -> None:
+        """Pesan di chat adalah tujuan. Kaelo mencari aplikasinya dan langsung memandu."""
+        self._stop_waiting()
+        goal = self._main.session.latest_request()
+        if self._controller.is_active:
+            self._controller.stop()  # tujuan baru menggantikan panduan yang terjeda
+        self._goal_conversation = conversation
+        self._start_from_goal(goal)
+
+    def _start_from_goal(self, goal: str) -> None:
+        match = match_target(goal, self._windows.find_targets())
+        if match.kind is MatchKind.PRIVATE:
+            self._reply(AUTO_PRIVATE)
+        elif match.kind is MatchKind.NOTHING_OPEN:
+            self._reply(AUTO_NOTHING_OPEN)
+        elif match.kind is MatchKind.NOT_OPEN:
+            self._reply(AUTO_NOT_OPEN.format(app=match.app_name))
+            self._wait_for_app(goal, match.app_name)
+        else:
+            self._pending_match = match
+            self._controller.request_guidance(goal)
+
+    def _reply(self, text: str) -> None:
+        conversation = self._goal_conversation
+        if conversation is not None:
+            self._main.session.add_reply(conversation, text)
+
+    def _wait_for_app(self, goal: str, app: str) -> None:
+        self._waiting_goal, self._waiting_app, self._wait_ticks = goal, app, 0
+        self._wait_timer.start()
+
+    def _stop_waiting(self) -> None:
+        self._wait_timer.stop()
+        self._waiting_goal = self._waiting_app = ""
+
+    def _check_waited_app(self) -> None:
+        self._wait_ticks += 1
+        if self._left or self._controller.is_active:
+            self._stop_waiting()
+            return
+        match = match_target(self._waiting_goal, self._windows.find_targets())
+        if match.kind in (MatchKind.FOUND, MatchKind.CHOOSE):
+            goal = self._waiting_goal
+            self._stop_waiting()
+            self._pending_match = match
+            self._controller.request_guidance(goal)
+        elif self._wait_ticks >= APP_WAIT_TICKS:
+            app = self._waiting_app
+            self._stop_waiting()
+            self._reply(AUTO_STILL_CLOSED.format(app=app))
+
+    def _ask_or_start(self) -> None:
+        """CONSENT_REQUIRED: langsung mulai bila izin tersimpan dan aplikasinya jelas."""
+        match, self._pending_match = self._pending_match, None
+        controller = self._controller
+        granted = self._consent.granted(self._scope)
+        if granted and match is not None and match.kind is MatchKind.FOUND:
+            # Setelah handler state selesai, supaya transisi tidak bersarang.
+            QTimer.singleShot(0, partial(self._start_automatically, match))
+            return
+        preselect = match.target if match is not None else None
+        self.consent.ask(controller.goal, preselect=preselect, needs_consent=not granted)
+
+    def _start_automatically(self, match: AppMatch) -> None:
+        if self._left or self._controller.state is not State.CONSENT_REQUIRED:
+            return
+        self._reply(AUTO_START.format(app=match.app_name))
+        if not self._controller.grant_consent(match.target):
+            self._controller.decline_consent()
+
+    def _revoke_consent(self) -> None:
+        self._consent.revoke()
+        self._refresh_consent_status()
+
+    def _refresh_consent_status(self) -> None:
+        if not self._consent.remembers:
+            self._main.set_consent_status(CONSENT_PER_SESSION, False)
+        elif self._consent.granted(self._scope):
+            self._main.set_consent_status(CONSENT_GIVEN, True)
+        else:
+            self._main.set_consent_status(CONSENT_MISSING, False)
+
     def _on_consent_given(self) -> None:
-        if not self._controller.grant_consent(self.consent.selected_target()):
+        target = self.consent.selected_target()
+        if self.consent.needs_consent and target is not None:
+            self._consent.grant(self._scope)
+            self._refresh_consent_status()
+        if target is not None and self._goal_conversation is not None:
+            self._reply(AUTO_START.format(app=app_display_name(target.process_name)))
+        if not self._controller.grant_consent(target):
             self._controller.decline_consent()
 
     def _on_consent_refused(self) -> None:
@@ -253,6 +402,10 @@ class WindowCoordinator(QObject):
         target = controller.target
         if target is None or self._left:
             return
+        app = app_display_name(target.process_name)
+        self._compact.set_thinking_stage(
+            STAGE_ACTIVATE.format(app=app) if controller.provider.needs_image else STAGE_DEMO
+        )
         self._windows.activate(target)
         self.watcher.watch(target)
         if controller.provider.needs_image:
@@ -273,6 +426,7 @@ class WindowCoordinator(QObject):
             or token != self._capture_token
         ):
             return
+        self._compact.set_thinking_stage(STAGE_LOOK.format(app=app_display_name(target.process_name)))
         result = self._capture_service.capture(target, self._kaelo_windows())
         if isinstance(result, CaptureFailure):
             controller.fail(AIError(ErrorKind.CAPTURE, CAPTURE_PROBLEMS[result]))
@@ -296,8 +450,14 @@ class WindowCoordinator(QObject):
             image=image,
             image_size=size,
         )
+        if not controller.provider.is_demo:
+            self._compact.set_thinking_stage(STAGE_WAIT_AI)
         if not self.worker.request(request):
             controller.fail(AIError(ErrorKind.SERVER))
+
+    def _on_retrying(self) -> None:
+        if self._controller.state is State.ANALYZING:
+            self._compact.set_thinking_stage(STAGE_RETRY)
 
     def _on_highlight_changed(self, active: bool) -> None:
         if active:
@@ -372,15 +532,18 @@ class WindowCoordinator(QObject):
             return
         controller = self._controller
         self._main.set_guidance_active(controller.is_active)
+        target = controller.target
+        self._compact.set_watching(app_display_name(target.process_name) if target else "")
         self._compact.set_paused(state is State.PAUSED)
         self._compact.set_analyzing(state is State.ANALYZING)
+        self.bubble.set_thinking(state is State.ANALYZING)
         # Saat berhenti, gambar dibuang dari memori bersama tombolnya.
         self._compact.set_capture_available(controller.target is not None)
         if not self._demo:
             self._compact.set_usage(controller.requests_used, controller.requests_allowed)
 
         if state is State.CONSENT_REQUIRED:
-            self.consent.ask(controller.goal)
+            self._ask_or_start()
         elif state in (State.ANALYZING, State.WAITING_FOR_USER):
             self._show_compact()
             if state is State.WAITING_FOR_USER:

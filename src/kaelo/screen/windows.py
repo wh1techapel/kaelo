@@ -58,6 +58,17 @@ class WindowState:
         return self.problem is None
 
 
+def fit_to_monitor(rect: QRect, bounds: QRect) -> QRect | None:
+    """Rect di dalam monitor. Lebih setipis tepi (Spotify maximize: 2561 di layar 2560)
+    dipotong. Lebih jauh dari itu berarti memang di luar layar: None."""
+    if bounds.contains(rect):
+        return rect
+    grown = bounds.adjusted(-EDGE_TOLERANCE, -EDGE_TOLERANCE, EDGE_TOLERANCE, EDGE_TOLERANCE)
+    if not grown.contains(rect):
+        return None
+    return rect.intersected(bounds)
+
+
 def covers(other: QRect, target: QRect) -> bool:
     """True jika `other` menutupi bagian target yang lebih tebal dari garis tepi."""
     overlap = other.intersected(target)
@@ -206,8 +217,10 @@ class Win32Windows:
         if rect.isEmpty() or monitor is None:
             return WindowState(Problem.OFF_SCREEN, rect)
         bounds, scale = monitor
-        if not bounds.contains(rect):
+        fitted = fit_to_monitor(rect, bounds)
+        if fitted is None:
             return WindowState(Problem.OFF_SCREEN, rect, bounds.topLeft(), scale)
+        rect = fitted
 
         covering = self._count_covering(handle, target.process_id, rect)
         problem = Problem.COVERED if covering else None

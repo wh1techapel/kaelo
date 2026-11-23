@@ -79,3 +79,11 @@ def test_tests_never_use_the_owners_env() -> None:
 @pytest.mark.parametrize(("text", "paid"), [("true", True), ("ya", True), ("false", False), ("", False)])
 def test_paid_tier_is_declared_by_the_owner(text: str, paid: bool) -> None:
     assert load_settings(None, environ={"GEMINI_PAID": text}).gemini_paid is paid
+
+
+@pytest.mark.parametrize(
+    ("text", "level"),
+    [("", "low"), ("HIGH", "high"), ("minimal", "minimal"), ("super", "low")],
+)
+def test_thinking_level_defaults_to_low(text: str, level: str) -> None:
+    assert load_settings(None, environ={"GEMINI_THINKING": text}).gemini_thinking == level

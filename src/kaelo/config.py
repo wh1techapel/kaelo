@@ -18,6 +18,9 @@ logger = logging.getLogger("kaelo")
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 ENV_FILE = PROJECT_ROOT / ".env"
 DEFAULT_MODEL = "gemini-3.5-flash-lite"
+# Bawaan flash-lite "minimal". Uji R.1: "low" sama tepat, lebih stabil cepat (sekitar 2 detik).
+DEFAULT_THINKING = "low"
+THINKING_LEVELS = ("minimal", "low", "medium", "high")
 DEFAULT_MAX_REQUESTS = 20
 LARGEST_MAX_REQUESTS = 100
 REQUEST_TIMEOUT_S = 30
@@ -36,6 +39,7 @@ class Settings:
     max_requests: int = DEFAULT_MAX_REQUESTS
     # Dinyatakan pemilik di .env. Paket gratis: Google boleh memakai gambar untuk melatih AI.
     gemini_paid: bool = False
+    gemini_thinking: str = DEFAULT_THINKING
     # Kenapa AI tidak dipakai padahal diminta. Kosong berarti tidak ada masalah.
     problem: str = ""
 
@@ -58,6 +62,10 @@ def load_settings(
     model = values.get("GEMINI_MODEL", "").strip() or DEFAULT_MODEL
     max_requests = _bounded_int(values.get("KAELO_MAX_AI_REQUESTS", ""))
     paid = values.get("GEMINI_PAID", "").strip().lower() in ("1", "true", "ya", "yes")
+    thinking = values.get("GEMINI_THINKING", "").strip().lower() or DEFAULT_THINKING
+    if thinking not in THINKING_LEVELS:
+        logger.warning("GEMINI_THINKING tidak dikenal, memakai %s", DEFAULT_THINKING)
+        thinking = DEFAULT_THINKING
 
     if raw_provider not in tuple(Provider):
         logger.warning("KAELO_PROVIDER tidak dikenal, memakai mock")
@@ -66,7 +74,7 @@ def load_settings(
     problem = ""
     if provider is Provider.GEMINI and not key:
         problem = "GEMINI_API_KEY di .env masih kosong."
-    return Settings(provider, key, model, max_requests, paid, problem)
+    return Settings(provider, key, model, max_requests, paid, thinking, problem)
 
 
 def _bounded_int(text: str) -> int:

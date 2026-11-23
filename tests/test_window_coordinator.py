@@ -172,7 +172,7 @@ def test_consent_opens_the_compact_window_with_a_labelled_highlight(
 
     assert_one_window(kaelo, kaelo.compact)
     assert kaelo.compact.step_title.text() == OBS_WEBCAM[0].instruction
-    assert "menunggu kamu klik" in kaelo.compact.status_label.text()
+    assert kaelo.compact.status_label.text() == ""
     assert kaelo.compact.expand_button.isEnabled()
     assert kaelo.overlay.isVisible()
     assert kaelo.overlay.label_text == highlight_label(1, len(OBS_WEBCAM), "", demo=True)
@@ -427,7 +427,7 @@ def test_next_session_asks_again_and_starts_unpaused(qapp: QApplication, kaelo: 
     kaelo.coordinator.consent.start_button.click()
     settle(qapp)
 
-    assert "menunggu kamu klik" in kaelo.compact.status_label.text()
+    assert kaelo.compact.status_label.text() == ""
 
 
 @pytest.mark.parametrize("where", ["main", "consent", "expanded"])
@@ -513,7 +513,8 @@ def test_conversation_is_whole_across_both_windows(qapp: QApplication, kaelo: Ka
     expand(qapp, kaelo)
     ask(kaelo.main, "Setelah perbesar")
     go_back(qapp, kaelo)
-    assert kaelo.compact.conversation.message_texts()[0] == "Setelah perbesar"
+    # R.3: yang ditanya di main tidak diulang di compact.
+    assert kaelo.compact.conversation.message_texts() == []
     kaelo.compact.end_button.click()
     settle(qapp)
 
@@ -557,14 +558,14 @@ def test_hidden_main_does_not_announce_replies(
         "kaelo.ui.main_window.QAccessible.updateAccessibility",
         lambda event: announced.append(event),
     )
-    conversation = kaelo.session.send("Halo")
-    assert conversation is not None
     start(qapp, kaelo)
+    kaelo.compact.composer.prefill("Halo")
+    kaelo.compact.composer.send_button.click()
     announced.clear()
+    QTest.qWait(20)
+    settle(qapp)
 
-    kaelo.session.add_reply(conversation, "Balasan")
-
-    # Hanya compact yang mengumumkan.
+    # Hanya compact yang mengumumkan balasan pertanyaannya sendiri.
     assert len(announced) == 1
 
 
@@ -737,7 +738,7 @@ def test_next_moves_the_step_and_the_highlight(qapp: QApplication, kaelo: Kaelo)
 
     assert kaelo.controller.step.number == 2
     assert kaelo.compact.step_title.text() == OBS_WEBCAM[1].instruction
-    assert kaelo.compact.progress_label.text() == "Langkah 2 dari 6"
+    assert kaelo.compact.progress_label.text() == "Langkah 2 dari 6 · DEMO"
     assert kaelo.overlay.isVisible()
     assert kaelo.overlay.geometry() != first
     assert kaelo.overlay.label_text == highlight_label(2, 6, "", demo=True)

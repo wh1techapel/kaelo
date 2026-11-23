@@ -13,19 +13,20 @@ from PySide6.QtWidgets import (
 from kaelo.tutor.session import Conversation
 from kaelo.ui.icons import Icon
 from kaelo.ui.theme import ButtonVariant, ControlHeight, Space
-from kaelo.ui.widgets import ContentScroll, IconButton, TextLabel
+from kaelo.ui.widgets import ContentScroll, IconButton, TextLabel, create_button
 
 PAGE_WIDTH = 640
 
 SETTINGS = (
     ("Provider AI", "Mock (demo). Tidak ada API yang dipanggil."),
     ("Privasi", "Gambar jendela pilihanmu hanya diambil saat kamu minta dan tidak dikirim."),
+    ("Izin panduan", "Diminta setiap kali panduan dimulai."),
     ("Penyimpanan", "Percakapan hanya di memori dan hilang saat Kaelo ditutup."),
     ("Tampilan", "Tema Ember. High Contrast Windows diikuti otomatis."),
     (
         "Batasan",
         "Eksperimental. Fitur AI (Gemini) hanya untuk pengguna 18 tahun ke atas. "
-        "Chat belum memakai AI, hanya panduan di layar.",
+        "Chat dipakai untuk menyebut tujuan. Jawaban berupa panduan di layar.",
     ),
 )
 
@@ -114,6 +115,7 @@ class HistoryPage(_Page):
 
 class SettingsPage(_Page):
     animation_toggled = Signal(bool)
+    revoke_requested = Signal()
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__("Pengaturan", parent)
@@ -136,10 +138,24 @@ class SettingsPage(_Page):
             self.column.addWidget(TextLabel(name, "field"))
             self.values[name] = TextLabel(value, "muted")
             self.column.addWidget(self.values[name])
+            if name == "Izin panduan":
+                # Izin sekali (D-016) harus bisa dicabut di tempat yang mudah ditemukan.
+                self.revoke_button = create_button("Cabut izin")
+                self.revoke_button.setMinimumHeight(ControlHeight.NORMAL)
+                self.revoke_button.setAccessibleDescription(
+                    "Kaelo akan meminta izin lagi sebelum panduan berikutnya."
+                )
+                self.revoke_button.clicked.connect(self.revoke_requested)
+                self.revoke_button.hide()
+                self.column.addWidget(self.revoke_button, alignment=Qt.AlignmentFlag.AlignLeft)
         self.column.addStretch()
 
     def set_value(self, name: str, value: str) -> None:
         self.values[name].setText(value)
+
+    def set_consent(self, text: str, can_revoke: bool) -> None:
+        self.set_value("Izin panduan", text)
+        self.revoke_button.setVisible(can_revoke)
 
     def focus_target(self) -> QWidget:
         return self.animation_switch

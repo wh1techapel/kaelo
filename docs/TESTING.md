@@ -10,6 +10,8 @@ Tiga lapis uji. Jalankan dari folder project dengan `.venv` aktif.
 | Capture asli | `$env:PYTHONPATH = "src"; python tools/qa/qa_capture.py debug/capture` | Ya, sekitar 20 detik, tanpa menggerakkan kursor | Perubahan `screen/`. Tambahkan `--obs` saat OBS terbuka |
 | Pelacakan jendela | `$env:PYTHONPATH = "src"; python tools/qa/qa_tracking.py debug/tracking` | Ya, sekitar 20 detik, klik `SendInput` | Perubahan pelacak, overlay, atau bola Kaelo |
 | Gemini sungguhan | `$env:PYTHONPATH = "src"; python tools/qa/qa_gemini.py --yes --process obs64.exe --steps 3` | Tidak | Perubahan prompt atau provider. **Memakai kuota**, hanya dengan izin pemilik |
+| Bandingkan model atau prompt | `python tools/qa/qa_gemini.py --yes --process Spotify.exe --goal "Jeda lagunya" --config gemini-3.5-flash-lite:low --config gemini-3.5-flash-lite:low:ultra --runs 3 --save --tag nama` | Tidak, tapi membawa jendela target ke depan | Satu gambar dikirim ke semua config. Gambar bertanda di `debug/gemini/<tag>`. **Memakai kuota** |
+| Alur otomatis sungguhan | `$env:PYTHONPATH = "src"; python tools/qa/qa_auto.py --yes --save debug/auto` | Ya, sekitar 15 detik | Perubahan alur chat, izin, atau indikator berpikir. Aplikasi target harus terbuka. Izin memakai folder sementara. **Memakai 1 sampai 2 permintaan** |
 
 Hasil matriks dan jendela asli (PNG dan JSON) masuk `debug/`, yang tidak ikut Git. Screenshot hanya hasil render widget Kaelo, bukan tangkapan layar.
 

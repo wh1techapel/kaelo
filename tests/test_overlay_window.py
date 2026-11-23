@@ -268,7 +268,7 @@ def test_resume_shows_the_highlight_again(panel: CompactWindow, overlay: Overlay
     panel.pause_button.click()
 
     assert overlay.isVisible()
-    assert "menunggu kamu klik" in panel.status_label.text()
+    assert panel.status_label.text() == ""
 
 
 def test_lost_highlight_is_not_reported_as_waiting(
@@ -318,7 +318,7 @@ def test_debug_button_shows_a_labelled_highlight(
 
     assert overlay.isVisible()
     assert "DEBUG" in overlay.label_text
-    assert "DEMO" in panel.status_label.text()
+    assert "DEMO" in panel.progress_label.text() or "DEMO" in overlay.label_text
 
 
 @pytest.mark.parametrize(

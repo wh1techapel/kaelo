@@ -158,3 +158,24 @@
 - **Aplikasi belum terbuka:** Kaelo memintamu membukanya. Kaelo tidak membuka aplikasi sendiri.
 - **CP6 (sudah dibuat):** Kaelo membawa jendela target ke depan sebelum melihatnya. TargetWatcher memeriksa jendela itu sekitar 7 kali per detik selama sesi, tanpa gambar dan tanpa AI. Highlight ikut bergeser, tersembunyi saat pengguna di aplikasi lain, dan compact mengecil menjadi bola Kaelo. Klik bola untuk kembali. Highlight menjadi elips bercahaya yang melingkari tombol.
 - **Batas Windows:** Kaelo hanya boleh memindah fokus tepat setelah pengguna memakai Kaelo. Jika Windows menolak, gambar yang tertutup ditolak dengan pesan seperti sebelumnya.
+
+
+## D-017: Revisi setelah uji pemilik (R.1 sampai R.4)
+
+- **Tanggal:** 23 November 2026
+- **Dasar:** revisi pemilik (bug lingkaran pause Spotify, indikator berpikir, compact terlalu ramai, mode otomatis) dan jawaban atas empat pertanyaan: kata bergilir plus tahap nyata, izin sekali di awal, tombol Sudah kuklik tetap sampai CP7. Pemilik meminta keempatnya dikerjakan langsung dan ditinjau sesudahnya.
+- **R.1 lingkaran:** salah pilih tombol tidak bisa diulang dengan tujuan pause yang sama (20 jawaban valid, semua menandai tombol yang benar). Koordinat konsisten, jadi perbaikannya di keputusan model:
+  - Aturan prompt: pilih kontrol utama yang paling langsung, jangan tombol sekunder yang mirip (now playing, mini player, antrean), label dan instruksi harus menyebut elemen yang sama beserta letaknya, baca keadaan dari ikon toggle, dan jangan pindah ke kontrol lain bila klik tidak terlihat berhasil.
+  - `GEMINI_THINKING`, bawaan `low`. Bawaan model flash-lite adalah `minimal`. Dengan `low` hasilnya sama tepat dan waktunya stabil sekitar 2 detik.
+  - **Menggantikan D-015 "tanpa coba ulang otomatis"** khusus untuk error server: diulang sekali setelah 1,5 detik. Saat uji, Gemini sering menjawab 503 "high demand". Kuota, key, timeout, dan jaringan tetap tidak diulang.
+  - Jendela yang lebih lebar 1 sampai 4 px dari monitor (Spotify) dipotong ke monitor, bukan ditolak sebagai di luar layar.
+  - UI Automation (FR-20) ditunda. Uji tidak menunjukkan masalah posisi kotak, jadi belum sepadan dengan dependensi baru.
+- **R.2:** indikator berpikir, aturan lengkap di `docs/DESIGN.md`. Pengecualian aturan gerak D-010: indikator dan bola compact boleh bergerak saat compact tidak aktif, hanya selama berpikir.
+- **R.3:** compact hanya menampilkan yang dibaca saat panduan. Aturan di `docs/DESIGN.md`.
+- **R.4 (CP6.5 bagian izin dan chat):**
+  - Izin sekali, disimpan di `%APPDATA%\Kaelo\consent.json` berisi versi, jenis (`demo`, `ai:free`, `ai:paid`), dan tanggal. Tanpa tujuan, judul, atau gambar. Pindah paket atau versi izin berubah berarti bertanya lagi. Bisa dicabut di Pengaturan. **Ini penulisan disk pertama Kaelo**, hanya untuk izin.
+  - Mode AI: pesan di chat adalah tujuan. Aplikasinya ditebak di komputer ini dari nama proses, singkatan (dc, wa), dan judul jendela browser untuk situs (YouTube). Tidak ada yang dikirim ke AI untuk menebak.
+  - Yakin satu aplikasi: langsung mulai. Ragu: dialog pemilih dengan tebakan terpilih. Aplikasi disebut tapi tertutup: Kaelo memintamu membukanya dan menunggu sampai 90 detik. Kaelo tetap tidak membuka aplikasi sendiri.
+  - Tidak pernah dilihat: pengelola password, dialog UAC, layar kunci. Tidak muncul di daftar dan permintaannya ditolak di chat.
+  - Mode demo tetap memakai tombol Pandu aku di layar dan balasan simulasi.
+- **Belum:** pertanyaan lanjutan lewat AI dan maju sendiri setelah klik (CP7).

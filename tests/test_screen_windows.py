@@ -3,7 +3,13 @@
 import pytest
 from PySide6.QtCore import QRect
 
-from kaelo.screen.windows import EDGE_TOLERANCE, Problem, WindowState, covers
+from kaelo.screen.windows import (
+    EDGE_TOLERANCE,
+    Problem,
+    WindowState,
+    covers,
+    fit_to_monitor,
+)
 
 OBS = QRect(0, 0, 2560, 1440)
 
@@ -31,3 +37,18 @@ def test_tolerance_is_a_thin_line() -> None:
 def test_state_is_usable_only_without_a_problem() -> None:
     assert WindowState(None, OBS).usable
     assert not WindowState(Problem.COVERED, OBS).usable
+
+
+@pytest.mark.parametrize(
+    ("rect", "expected"),
+    [
+        (QRect(0, 0, 2560, 1440), QRect(0, 0, 2560, 1440)),  # pas
+        (QRect(0, 0, 2561, 1440), QRect(0, 0, 2560, 1440)),  # Spotify maximize, 1 px
+        (QRect(-3, -3, 2566, 1446), QRect(0, 0, 2560, 1440)),  # tepi tipis di semua sisi
+        (QRect(100, 100, 800, 600), QRect(100, 100, 800, 600)),  # di tengah
+        (QRect(-40, 0, 800, 600), None),  # benar-benar keluar layar
+        (QRect(2000, 0, 600, 600), None),  # lewat kanan 40 px
+    ],
+)
+def test_thin_edges_are_trimmed_to_the_monitor(rect: QRect, expected: QRect | None) -> None:
+    assert fit_to_monitor(rect, OBS) == expected

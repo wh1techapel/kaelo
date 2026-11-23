@@ -9,6 +9,7 @@ Thread-nya daemon, jadi menutup Kaelo tidak menunggu permintaan yang menggantung
 
 import logging
 import threading
+from functools import partial
 
 from PySide6.QtCore import QObject, Signal
 
@@ -22,10 +23,12 @@ class GuidanceWorker(QObject):
     # Dipancarkan dari thread latar. Penerima di thread GUI menerimanya lewat antrean Qt.
     _done = Signal(int, object)  # generasi, GuidanceResult
     _broken = Signal(int, object)  # generasi, AIError
+    _retry = Signal(int)  # generasi
 
     finished = Signal(object)  # GuidanceResult, hanya untuk generasi sekarang
     failed = Signal(object)  # AIError, hanya untuk generasi sekarang
     busy_changed = Signal(bool)
+    retrying = Signal()  # server sibuk, provider mencoba sekali lagi
 
     def __init__(self, provider: AIProvider, parent: QObject | None = None) -> None:
         super().__init__(parent)
@@ -34,6 +37,7 @@ class GuidanceWorker(QObject):
         self._busy = False
         self._done.connect(self._on_done)
         self._broken.connect(self._on_broken)
+        self._retry.connect(self._on_retry)
 
     @property
     def is_busy(self) -> bool:
@@ -61,6 +65,8 @@ class GuidanceWorker(QObject):
         self._set_busy(False)
 
     def _run(self, generation: int, request: GuidanceRequest) -> None:
+        if hasattr(self.provider, "on_retry"):
+            self.provider.on_retry = partial(self._retry.emit, generation)
         try:
             result = self.provider.analyze(request)
         except AIError as error:
@@ -83,6 +89,10 @@ class GuidanceWorker(QObject):
             return
         self._set_busy(False)
         self.failed.emit(error)
+
+    def _on_retry(self, generation: int) -> None:
+        if generation == self._generation:
+            self.retrying.emit()
 
     def _set_busy(self, busy: bool) -> None:
         if busy != self._busy:

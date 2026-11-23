@@ -3,6 +3,11 @@
 Seperti beranda, Kaelo terbit di bawah dan mengintip di atas kotak tanya. Langkah ditulis
 langsung di atas langit, tanpa kartu. Satu-satunya tombol terang adalah aksi berikutnya.
 
+R.3: hanya yang dibaca saat panduan yang tampil. Alasan langkah dilipat di "Kenapa?",
+percakapan hanya muncul bila ditanya dari sini, penghitung AI hanya saat hampir habis, dan
+baris bawah cukup menyebut aplikasi yang sedang dilihat. Saat berpikir, instruksi lama
+diganti indikator berpikir (R.2), supaya tidak terbaca seolah masih berlaku.
+
 Window ini tidak memutuskan state sesi. Ia meminta lewat signal, lalu pemiliknya
 memanggil `set_step`, `set_paused`, dan `show_completed` (lihat window_coordinator.py).
 
@@ -39,6 +44,7 @@ from kaelo.ui.orb_painter import OrbShape
 from kaelo.ui.orb_view import OrbView
 from kaelo.ui.snapshot_panel import SnapshotPanel
 from kaelo.ui.theme import ButtonVariant, Space
+from kaelo.ui.thinking_indicator import ThinkingIndicator
 from kaelo.ui.title_bar import style_title_bar
 from kaelo.ui.widgets import (
     ShieldMark,
@@ -72,9 +78,8 @@ WINDOW_FLAGS = (
 NOT_STARTED = "Belum mulai"
 NO_STEP = "Belum ada langkah"
 NO_STEP_DETAIL = "Kaelo akan menunjukkan satu langkah setiap kali. Kamu yang klik."
-WAITING = "Kaelo menunggu kamu klik di jendela pilihanmu."
 PAUSED = "Terjeda. Kotak oranye disembunyikan."
-DEMO_NOTE = "DEMO: langkah contoh, AI belum tersambung."
+DEMO_TAG = " · DEMO"
 COMPLETED = "Demo selesai"
 COMPLETED_DETAIL = (
     "Kaelo belum memeriksa hasilnya karena AI belum tersambung. "
@@ -85,10 +90,6 @@ RESUME_HELP = "Lanjutkan dari langkah ini."
 NEXT_HELP = "Pindah ke langkah berikutnya setelah kamu klik."
 LAST_HELP = "Tandai demo selesai."
 FINISH_HELP = "Tutup panduan dan kembali ke jendela utama."
-WAITING_AI = "Kaelo menunggu kamu klik. Setelah itu tekan Sudah kuklik."
-ANALYZING = "Kaelo sedang melihat jendelamu..."
-FIRST_LOOK = "Kaelo sedang melihat jendelamu"
-FIRST_LOOK_DETAIL = "Biasanya hanya beberapa detik. Jangan klik dulu."
 COMPLETED_AI = "Selesai"
 COMPLETED_AI_DETAIL = "Kaelo melihat tujuanmu sudah tercapai. Periksa juga hasilnya sendiri."
 CLICKED = "Sudah kuklik"
@@ -100,10 +101,21 @@ ALLOW_MORE = "Lanjutkan"
 END_HELP = "Hapus highlight dan tutup panduan. Percakapan tidak dihapus."
 EXPAND_UNAVAILABLE = "Perbesar belum tersedia di mode DEBUG."
 ASK_PLACEHOLDER = "Tanya Kaelo soal langkah ini..."
+WHY = "Kenapa?"
+WHY_HIDE = "Tutup alasan"
+# Penghitung permintaan AI hanya tampil bila sisanya sedikit. Sebelum itu tidak berguna.
+USAGE_WARN = 5
 # Satu baris pada lebar minimum 300, supaya area baca layar pendek tidak berkurang.
 PRIVACY = "Layar diambil saat diminta, tidak dikirim."
 # Mode AI: gambar memang dikirim. Tetap satu baris pada lebar 300.
 PRIVACY_AI = "Gambar jendela dikirim ke Gemini saat panduan."
+# D-016: tanda aplikasi yang sedang dilihat Kaelo selalu terlihat selama panduan.
+WATCHING = "Kaelo melihat {app}"
+WATCHING_HELP = "Gambar jendela {app} hanya diambil saat kamu minta dan tidak dikirim."
+WATCHING_HELP_AI = (
+    "Gambar jendela {app} dikirim ke Gemini setiap Kaelo memberi langkah. "
+    "Tidak disimpan di komputer ini."
+)
 
 
 def fit_to_screen(area: QRect, preferred: QSize, frame: QSize) -> QSize:
@@ -153,7 +165,7 @@ class DragHeader(QWidget):
 class CompactWindow(QWidget):
     """Jendela biasa yang selalu di atas dan bisa diklik. Overlay adalah jendela lain."""
 
-    DEFAULT_SIZE = QSize(340, 600)
+    DEFAULT_SIZE = QSize(340, 560)
     MINIMUM_SIZE = QSize(300, 260)
     MAXIMUM_WIDTH = 480
 
@@ -183,6 +195,10 @@ class CompactWindow(QWidget):
         self._can_go_back = True
         self._number = 0
         self._total: int | None = 0
+        self._detail_open = False
+        self._own_exchange = False  # percakapan yang ditanya dari compact ini
+        self._sending = False
+        self._watching = ""
         self.demo_button: QPushButton | None = None
 
         self.setWindowTitle("Kaelo")
@@ -227,9 +243,20 @@ class CompactWindow(QWidget):
         """AI: Sudah kuklik dan Periksa lagi. Demo: Lanjut, Kembali, Ulangi."""
         self._ai = ai
         self._can_go_back = can_go_back
-        self.usage_label.setVisible(ai)
-        self.privacy_status.setText(PRIVACY_AI if ai else PRIVACY)
+        self.usage_label.setVisible(False)
+        self._refresh_privacy()
         self._refresh_state()
+
+    def set_watching(self, app: str) -> None:
+        """Nama aplikasi yang sedang dipandu. Kosong saat tidak ada sesi."""
+        if app == self._watching:
+            return
+        self._watching = app
+        self._refresh_privacy()
+
+    def set_thinking_stage(self, stage: str) -> None:
+        """Tahap yang sedang terjadi saat Kaelo berpikir, misalnya "Melihat jendela Spotify"."""
+        self.thinking.set_stage(stage)
 
     def set_step(
         self, number: int, total: int | None, instruction: str, detail: str = ""
@@ -239,20 +266,21 @@ class CompactWindow(QWidget):
             total = max(1, total)
             number = min(number, total)
         changed = (number, total) != (self._number, self._total) or self._completed
+        if changed:
+            self._detail_open = False  # alasan langkah lama tidak ikut terbuka
         self._has_step = True
         self._completed = False
         self._error = ""
         self._number, self._total = number, total
         if total is None:
-            self.progress_label.setText(f"Langkah {number}")
+            self.progress_label.setText(f"Langkah {number}{self._demo_tag()}")
             self.progress.hide()  # AI tidak tahu berapa langkah lagi
         else:
-            self.progress_label.setText(f"Langkah {number} dari {total}")
+            self.progress_label.setText(f"Langkah {number} dari {total}{self._demo_tag()}")
             self.progress.set_step(number, total)
             self.progress.show()
         self.step_title.setText(instruction)
         self.step_detail.setText(detail)
-        self.step_detail.setVisible(bool(detail))
         self._refresh_state()
         self.conversation.scroll_to_top()
         if changed and number > 1:
@@ -284,7 +312,6 @@ class CompactWindow(QWidget):
             self.progress.set_step(self._total, self._total)
         self.step_title.setText(title)
         self.step_detail.setText(detail)
-        self.step_detail.show()
         self._refresh_state()
         self.conversation.scroll_to_top()
         self.orb.set_mood(Mood.HAPPY)
@@ -299,13 +326,11 @@ class CompactWindow(QWidget):
             self._error = ""
             self.orb.set_mood(Mood.THINKING)
             if not self._has_step:
-                self.progress_label.setText("Langkah 1")
-                self.step_title.setText(FIRST_LOOK)
-                self.step_detail.setText(FIRST_LOOK_DETAIL)
-                self.step_detail.show()
+                self.progress_label.setText(f"Langkah 1{self._demo_tag()}")
+            self.thinking.start()
+        else:
+            self.thinking.stop()
         self._refresh_state()
-        if analyzing:
-            self._announce(ANALYZING)
 
     def show_error(self, text: str, limit: bool = False) -> None:
         """Gagal mendapat langkah. Satu tombol pemulihan, tanpa coba ulang otomatis."""
@@ -319,10 +344,14 @@ class CompactWindow(QWidget):
 
     def set_usage(self, used: int, allowed: int) -> None:
         self.usage_label.setText(f"Permintaan AI: {used} dari {allowed} untuk sesi ini")
+        self.usage_label.setVisible(self._ai and allowed - used <= USAGE_WARN)
 
     def set_capture_available(self, available: bool) -> None:
-        """Hanya saat ada jendela target yang diizinkan. Mode DEBUG tidak punya target."""
-        self.snapshot.setVisible(available)
+        """Hanya saat ada jendela target yang diizinkan. Mode DEBUG tidak punya target.
+
+        Mode AI tidak menampilkannya: Kaelo sudah melihat jendelanya setiap langkah.
+        """
+        self.snapshot.setVisible(available and not self._ai)
         if not available:
             self.snapshot.clear()
 
@@ -448,8 +477,14 @@ class CompactWindow(QWidget):
         column.setSpacing(Space.XS)
         self._lead_column = column
 
+        self.thinking = ThinkingIndicator()
+        self.thinking.stage_changed.connect(self._on_thinking_stage)
         self.step_title = TextLabel(NO_STEP, "guide")
+        self.why_button = create_button(WHY, ButtonVariant.GHOST)
+        self.why_button.setAccessibleDescription("Tampilkan alasan langkah ini.")
+        self.why_button.hide()
         self.step_detail = TextLabel(NO_STEP_DETAIL, "muted")
+        self.step_detail.hide()
 
         self._nav = QWidget()
         nav = QHBoxLayout(self._nav)
@@ -474,7 +509,9 @@ class CompactWindow(QWidget):
         self.snapshot.capture_requested.connect(self.capture_requested)
         self.snapshot.hide()
 
+        column.addWidget(self.thinking)
         column.addWidget(self.step_title)
+        column.addWidget(self.why_button, alignment=Qt.AlignmentFlag.AlignLeft)
         column.addWidget(self.step_detail)
         column.addWidget(self._nav)
         column.addWidget(self.status_label)
@@ -502,6 +539,7 @@ class CompactWindow(QWidget):
         self.next_button.clicked.connect(self._next_or_finish)
         self.back_button.clicked.connect(self.back_requested)
         self.restart_button.clicked.connect(self.restart_requested)
+        self.why_button.clicked.connect(self._toggle_detail)
 
         self.session.current_changed.connect(self._show_last_exchange)
         self.session.message_added.connect(self._on_message_added)
@@ -519,7 +557,11 @@ class CompactWindow(QWidget):
     def _send(self, text: str) -> None:
         if self.responder.is_busy:
             return
-        conversation = self.session.send(text)
+        self._sending = True
+        try:
+            conversation = self.session.send(text)
+        finally:
+            self._sending = False
         if conversation is None:
             return
         self.composer.clear()
@@ -583,17 +625,11 @@ class CompactWindow(QWidget):
         showing = self._has_step or failed
         self._nav.setVisible(showing and self.demo_button is None)
 
-        demo = "" if self._ai else f" {DEMO_NOTE}"
+        # Hanya yang perlu dibaca sekarang. Menunggu klik sudah dikatakan tombolnya.
         if failed:
             status = self._error
-        elif busy:
-            status = ANALYZING if self._has_step else ""  # judulnya sudah mengatakannya
-        elif self._completed:
-            status = DEMO_NOTE if not self._ai else ""
         elif paused:
-            status = f"{PAUSED}{demo}"
-        elif stepping:
-            status = WAITING_AI if self._ai else f"{WAITING}{demo}"
+            status = PAUSED
         else:
             status = ""
         self.status_label.setProperty("role", "error" if failed else "caption")
@@ -602,9 +638,25 @@ class CompactWindow(QWidget):
         self.status_label.setText(status)
         self.status_label.setVisible(bool(status))
 
+        # Saat berpikir, instruksi lama tidak boleh terbaca seolah masih berlaku.
+        detail = self.step_detail.text() if (self._has_step or self._completed) else ""
+        self.step_title.setVisible(not busy)
+        if self._completed:
+            self.why_button.hide()
+            self.step_detail.setVisible(bool(detail))
+        else:
+            can_open = bool(detail) and stepping and not busy
+            self.why_button.setVisible(can_open)
+            self.why_button.setText(WHY_HIDE if self._detail_open else WHY)
+            self.step_detail.setVisible(can_open and self._detail_open)
+
     def _show_last_exchange(self) -> None:
+        """Hanya tanya-jawab dari compact. Tujuan dari jendela utama sudah jadi langkahnya."""
+        if not self._sending:
+            self._own_exchange = False
         conversation = self.session.current
-        messages = last_exchange(conversation.messages) if conversation else []
+        own = self._own_exchange and conversation is not None
+        messages = last_exchange(conversation.messages) if own else []
         self.conversation.show_messages(messages)
         self.conversation.scroll_to_top()
 
@@ -612,10 +664,39 @@ class CompactWindow(QWidget):
         if conversation is not self.session.current:
             return
         if message.role is Role.USER:
+            self._own_exchange = self._sending
             self.conversation.show_messages([])
+        if not self._own_exchange:
+            return
         self.conversation.add_message(message)
         if message.role is Role.KAELO:
             self._announce(f"{SIMULATED_NAME}: {message.text}")
+
+    def _toggle_detail(self) -> None:
+        self._detail_open = not self._detail_open
+        self._refresh_state()
+        if self._detail_open:
+            self._announce(self.step_detail.text())
+
+    def _on_thinking_stage(self, stage: str) -> None:
+        if stage:
+            self._announce(f"Kaelo sedang berpikir. {stage}")
+
+    def _demo_tag(self) -> str:
+        return "" if self._ai else DEMO_TAG
+
+    def _refresh_privacy(self) -> None:
+        if self._watching:
+            text = WATCHING.format(app=self._watching)
+            help_text = (WATCHING_HELP_AI if self._ai else WATCHING_HELP).format(
+                app=self._watching
+            )
+        else:
+            text = PRIVACY_AI if self._ai else PRIVACY
+            help_text = text
+        self.privacy_status.setText(text)
+        self.privacy_status.setToolTip(help_text)
+        self.privacy_status.setAccessibleDescription(help_text)
 
     def _on_busy(self, busy: bool) -> None:
         self.orb.set_mood(Mood.THINKING if busy else Mood.HAPPY)

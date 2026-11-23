@@ -14,7 +14,8 @@ Status: `PASS`, `PARTIAL`, `BLOCKED`, atau `NOT STARTED`.
 | CP4 | Kaelo umum, compact baru, demo langkah | PARTIAL: implementasi dan uji otomatis selesai, menunggu cek manual | D-014 dan arah A disetujui |
 | CP5 | Gemini Vision provider | PARTIAL: implementasi dan uji selesai, menunggu cek manual dan klik fisik CP2-R | D-015 disetujui |
 | CP6 | Pelacakan jendela & cincin (P0) | PARTIAL: implementasi dan uji selesai, menunggu cek manual | D-016 disetujui |
-| CP6.5 | Mode otomatis: izin sekali, chat langsung memandu (P1) | NOT STARTED | D-016 disetujui |
+| R.1-R.4 | Revisi uji pemilik: lingkaran, indikator berpikir, compact, mode otomatis | PARTIAL: implementasi dan uji selesai, menunggu review pemilik | D-017 |
+| CP6.5 | Mode otomatis: izin sekali, chat langsung memandu (P1) | PARTIAL: izin sekali dan chat memandu dibuat di R.4 | D-016, D-017 |
 | CP7 | Adaptive loop | NOT STARTED | - |
 | CP8 | Verification & recovery | NOT STARTED | - |
 | CP9 | Privacy, reliability, QA | NOT STARTED | - |
@@ -23,6 +24,49 @@ Status: `PASS`, `PARTIAL`, `BLOCKED`, atau `NOT STARTED`.
 ## CP2-R: posisi terakhir (22 November 2026)
 
 Baca `docs/CP2-R.md` dan `docs/TESTING.md` sebelum bekerja. CP2 dan R.2 sampai R.6 sudah dibangun dan diuji otomatis, termasuk di jendela asli. Sisanya cek manual pemilik di bawah. Harness **belum ada**. State panduan mock ada di `tutor/controller.py`, percakapan di `tutor/session.py`. Klik fisik menembus overlay belum dikonfirmasi pemilik: wajib PASS sebelum CP5 (PRD CP2: critical). CP3 dimulai lebih dulu atas persetujuan pemilik (D-013).
+
+## R.1 sampai R.4: Revisi setelah uji pemilik (23 November 2026)
+
+Keputusan ada di D-017. Dikerjakan sekaligus atas permintaan pemilik, review menyusul.
+
+### Bukti validasi
+
+| Pemeriksaan | Hasil |
+|---|---|
+| `python -m pytest` | PASS, 1148 test |
+| Gemini sungguhan di Spotify asli, pause dan lagu berikutnya, 3 model dan 2 ukuran jendela (`qa_gemini.py`) | PASS: 20 jawaban valid, semua menandai tombol yang benar. Sekitar sepertiga permintaan ditolak server (503) |
+| Langkah lanjutan setelah Sudah kuklik tanpa perubahan | PASS: Kaelo meminta verifikasi, tidak pindah ke kontrol lain |
+| Alur otomatis sungguhan (`qa_auto.py`): ketik tujuan, tanpa dialog, Spotify ke depan, lingkaran di tombol tengah | PASS, 7,9 detik, diperiksa mata |
+| Indikator berpikir di aplikasi asli: kata bergilir, tahap, compact tidak aktif | PASS, diperiksa mata |
+| Render compact Ember dan High Contrast, semua keadaan | PASS, diperiksa mata |
+| `qa_tracking.py` | PASS, 15 dari 15 |
+| `qa_realwin.py`, 3 siklus, termasuk cabut izin | PASS, 92 dari 92 |
+| `run_matrix.py` | PASS, 306 dari 306 |
+| Bug Spotify persis seperti uji pemilik | NOT REPRODUCED: tujuan dan isi layar saat itu tidak diketahui |
+| Discord, aplikasi lain, monitor kedua, screen reader | NOT TESTED |
+
+### Bug yang diperbaiki
+
+- Saat berpikir, instruksi lama tetap tampil besar. Tanda berpikir hanya teks kecil, jadi Kaelo terlihat diam.
+- Jendela Spotify yang 1 px lebih lebar dari monitor ditolak sebagai "di luar layar".
+- Error 503 Gemini langsung menjadi error. Sekarang diulang sekali dan tahapnya terlihat.
+- Uji jendela asli bisa menulis izin ke `%APPDATA%` pemilik. Semua alat uji sekarang memakai folder sementara.
+
+### Isu diketahui
+
+- Gemini flash-lite sering sibuk (503). Bila terus terjadi, pertimbangkan model cadangan.
+- Tahap "Melihat jendela" hanya sekitar 50 ms, jadi jarang terlihat. Yang terlihat: membawa aplikasi ke depan, lalu menunggu Gemini.
+- Saat aplikasi yang ditunggu baru dibuka, Windows bisa menolak Kaelo merebut fokus. Compact tetap tampil di atas.
+- UI Automation untuk mengunci lingkaran ke tombol asli belum dibuat.
+
+### Cek manual pemilik
+
+1. Jalankan Kaelo dengan Gemini. Di chat tulis "Gimana cara pause lagu di Spotify?" (Spotify terbuka).
+2. Pertama kali muncul izin dengan Spotify sudah terpilih. Centang "jangan tanya lagi", Mulai.
+3. Compact menampilkan kata bergilir dan tahap, lalu langkah. Lingkaran di tombol tengah.
+4. Akhiri, lalu tulis tujuan lain, misalnya "lagu berikutnya". Panduan langsung mulai tanpa dialog.
+5. Tutup Spotify, tulis "cara cari lagu di Spotify". Kaelo memintamu membukanya. Buka Spotify, panduan mulai sendiri.
+6. Pengaturan: Cabut izin. Tujuan berikutnya meminta izin lagi.
 
 ## CP6: Pelacakan jendela dan cincin (22 November 2026)
 

@@ -3,13 +3,22 @@
 Compact yang selalu di atas akan menutupi aplikasi yang tidak sedang dipandu. Selama itu
 Kaelo mengecil menjadi bola di tempat compact tadi. Klik bola untuk kembali ke panduan.
 Bola tidak merebut fokus saat muncul, dan tidak ada di taskbar.
+
+R.2: saat Kaelo berpikir, busur oranye berputar di sekeliling bola, supaya tetap jelas
+Kaelo sedang bekerja walau compact sedang mengecil. Tanpa gerak saat reduced motion atau
+High Contrast: busurnya diam.
 """
 
-from PySide6.QtCore import QPoint, QPointF, QRect, QRectF, QSize, Qt, Signal
+import time
+
+
+from PySide6.QtCore import QPoint, QPointF, QRect, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import (
+    QGuiApplication,
     QMouseEvent,
     QPainter,
     QPaintEvent,
+    QPen,
     QRadialGradient,
 )
 from PySide6.QtWidgets import QWidget
@@ -22,6 +31,10 @@ ORB = 44
 GLOW = 10
 SIZE = ORB + 2 * GLOW
 TOOLTIP = "Kembali ke panduan Kaelo"
+THINKING_TOOLTIP = "Kaelo sedang berpikir. Klik untuk kembali ke panduan."
+ARC_SPAN = 100  # derajat
+ARC_TURN_SECONDS = 1.1
+FRAME_MS = 33
 
 FLAGS = (
     Qt.WindowType.Tool  # tanpa taskbar: compact yang mewakili Kaelo di sana
@@ -52,6 +65,54 @@ class KaeloBubble(QWidget):
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setToolTip(TOOLTIP)
         self.setAccessibleName(TOOLTIP)
+        self._thinking = False
+        self._started = 0.0
+        self._timer = QTimer(self)
+        self._timer.setTimerType(Qt.TimerType.PreciseTimer)
+        self._timer.timeout.connect(self.update)
+        self._accessibility = QGuiApplication.styleHints().accessibility()
+
+    @property
+    def is_thinking(self) -> bool:
+        return self._thinking
+
+    @property
+    def is_animating(self) -> bool:
+        return self._timer.isActive()
+
+    def set_thinking(self, thinking: bool) -> None:
+        if thinking == self._thinking:
+            return
+        self._thinking = thinking
+        self._started = time.monotonic()
+        text = THINKING_TOOLTIP if thinking else TOOLTIP
+        self.setToolTip(text)
+        self.setAccessibleName(text)
+        self._refresh()
+        self.update()
+
+    def _can_animate(self) -> bool:
+        return (
+            self._thinking
+            and self.isVisible()
+            and not is_high_contrast()
+            and self._accessibility.motionPreference() == Qt.MotionPreference.NoPreference
+        )
+
+    def _refresh(self) -> None:
+        if self._can_animate():
+            if not self._timer.isActive():
+                self._timer.start(FRAME_MS)
+        else:
+            self._timer.stop()
+
+    def showEvent(self, event) -> None:  # noqa: ANN001
+        super().showEvent(event)
+        self._refresh()
+
+    def hideEvent(self, event) -> None:  # noqa: ANN001
+        super().hideEvent(event)
+        self._timer.stop()
 
     def show_near(self, compact_frame: QRect, area: QRect) -> None:
         self.move(bubble_position(compact_frame, area))
@@ -80,4 +141,18 @@ class KaeloBubble(QWidget):
             painter.setBrush(glow)
             painter.drawEllipse(QRectF(0, 0, SIZE, SIZE))
             paint_avatar(painter, orb, Pose())
+        if self._thinking:
+            self._paint_arc(painter)
         painter.end()
+
+    def _paint_arc(self, painter: QPainter) -> None:
+        contrast = is_high_contrast()
+        color = self.palette().highlight().color() if contrast else with_alpha(HIGHLIGHT, 235)
+        pen = QPen(color, 3)
+        pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+        painter.setPen(pen)
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        turn = (time.monotonic() - self._started) / ARC_TURN_SECONDS if self.is_animating else 0
+        start = 90 - (turn % 1.0) * 360  # searah jarum jam
+        ring = QRectF(GLOW - 4, GLOW - 4, ORB + 8, ORB + 8)
+        painter.drawArc(ring, int(start * 16), int(-ARC_SPAN * 16))

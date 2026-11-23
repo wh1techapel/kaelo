@@ -8,6 +8,7 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 RESOLUTIONS = ((1366, 768), (1920, 1080), (2560, 1440))
@@ -36,6 +37,9 @@ def main() -> int:
             config.write_text(json.dumps({"screens": [screen]}), encoding="utf-8")
             for theme in THEMES:
                 label = f"{width}x{height}@{scale}"
+                # Folder izin sendiri tiap run: izin tidak ke %APPDATA% dan tidak terbawa,
+                # supaya setiap konfigurasi melihat dialog izin pertama kali.
+                env["KAELO_STATE_DIR"] = tempfile.mkdtemp(prefix="kaelo-matrix-")
                 subprocess.run(
                     [sys.executable, str(HERE / "qa_matrix.py"), str(out), theme, label],
                     env=env, check=True,

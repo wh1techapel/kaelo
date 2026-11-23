@@ -86,6 +86,7 @@ def _open_kaelo(app: "QApplication") -> tuple[list["QObject"], Callable[[], None
     from kaelo.ui.main_window import MainWindow
     from kaelo.ui.overlay_window import OverlayWindow
     from kaelo.ui.window_coordinator import WindowCoordinator
+    from kaelo.tutor.consent_store import FileConsent
 
     session = ConversationSession()
     responder = DemoResponder(session)
@@ -100,6 +101,7 @@ def _open_kaelo(app: "QApplication") -> tuple[list["QObject"], Callable[[], None
                 settings.gemini_model,
                 REQUEST_TIMEOUT_S,
                 paid=settings.gemini_paid,
+                thinking_level=settings.gemini_thinking,
             )
         except AIError:
             logger.warning("Gemini tidak bisa dipakai, memakai mock")
@@ -120,6 +122,8 @@ def _open_kaelo(app: "QApplication") -> tuple[list["QObject"], Callable[[], None
         windows=windows,
         capture=capture,
         leave=app.exit,
+        # R.4: izin sekali, disimpan di %APPDATA%\Kaelo sampai dicabut di Pengaturan.
+        consent_store=FileConsent(),
     )
 
     # Coordinator yang menentukan kapan keluar. Kalau semua window sampai tertutup tanpa
@@ -135,6 +139,7 @@ def _open_kaelo(app: "QApplication") -> tuple[list["QObject"], Callable[[], None
         main_window.set_ai("", settings.problem)
     else:
         main_window.set_ai(provider.label, paid=settings.gemini_paid)
+        main_window.set_auto_guide(True)  # chat langsung memandu (R.4)
     main_window.show_centered()
     # Yang mendengarkan dihancurkan sebelum yang didengarkan.
     owned = [coordinator, coordinator.bubble, overlay, compact, main_window, controller, session]

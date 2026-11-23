@@ -1,4 +1,8 @@
-"""Izin per sesi sebelum panduan (FR-03, PRD §6.1, §11.1).
+"""Izin sebelum panduan (FR-03, PRD §6.1, §11.1), dan pemilih aplikasi.
+
+R.4 (D-016): dengan `remember`, izin cukup diberikan sekali dan disimpan sampai dicabut di
+Pengaturan. Sesudahnya dialog ini hanya muncul sebagai pemilih aplikasi
+(`needs_consent=False`), saat Kaelo tidak yakin aplikasi mana yang dimaksud.
 
 Memakai open(), bukan exec(): tanpa event loop bersarang, sehingga menutup Kaelo saat
 dialog terbuka tetap aman.
@@ -76,6 +80,11 @@ PRIVACY_AI_FREE = (
 AGE_NOTE = "Fitur AI hanya untuk pengguna 18 tahun ke atas, sesuai aturan Gemini API."
 AGREE_AI = "Aku 18 tahun ke atas dan setuju untuk sesi ini"
 AGREE_HELP = "Izin hanya berlaku sampai panduan diakhiri."
+AGREE_HELP_REMEMBER = "Cukup sekali. Izin disimpan di komputer ini, cabut kapan saja di Pengaturan."
+AGREE_REMEMBER = "Aku setuju, jangan tanya lagi"
+AGREE_AI_REMEMBER = "Aku 18 tahun ke atas dan setuju, jangan tanya lagi"
+TITLE_PICK = "Aplikasi mana yang ingin dibantu?"
+WHAT_HAPPENS_PICK = "Kaelo belum yakin aplikasi mana yang kamu maksud. Pilih jendelanya."
 AGREE_MISSING = "Centang persetujuan dulu untuk memulai."
 
 
@@ -102,10 +111,15 @@ class ConsentDialog(QDialog):
         find_targets: Callable[[], list[TargetWindow]],
         ai_label: str = "",
         ai_paid: bool = False,
+        *,
+        remember: bool = False,
     ) -> None:
         super().__init__(owner)
         self._ai_label = ai_label
         self._ai_paid = ai_paid
+        self._remember = remember
+        self._needs_consent = True
+        self._preselect: TargetWindow | None = None
         self._find_targets = find_targets
         self._targets: list[TargetWindow] = []
         self.setWindowTitle("Izin panduan Kaelo")
@@ -131,7 +145,23 @@ class ConsentDialog(QDialog):
         self.cancel_button.clicked.connect(self.reject)
         self.start_button.clicked.connect(self._try_start)
 
-    def ask(self, goal: str = "") -> None:
+    @property
+    def needs_consent(self) -> bool:
+        return self._needs_consent
+
+    def ask(
+        self,
+        goal: str = "",
+        *,
+        preselect: TargetWindow | None = None,
+        needs_consent: bool = True,
+    ) -> None:
+        """`preselect`: jendela yang ditebak dari tujuan. `needs_consent=False`: hanya memilih."""
+        self._preselect = preselect
+        self._needs_consent = needs_consent
+        self.consent_part.setVisible(needs_consent)
+        self.title_label.setText(self._title())
+        self.what_label.setText(self._what_happens())
         self.goal.setText(goal or (NO_GOAL_AI if self._ai_label else NO_GOAL))
         self.goal.setProperty("role", "" if goal else "muted")
         self.goal.style().unpolish(self.goal)
@@ -144,7 +174,7 @@ class ConsentDialog(QDialog):
         self.activateWindow()
         self.body.verticalScrollBar().setValue(0)
         if fits:
-            self.agree.setFocus()
+            (self.agree if needs_consent else self.start_button).setFocus()
         else:
             # Centangnya di luar pandangan. Fokus ke penjelasan, bisa digulir dengan panah.
             self.body.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
@@ -168,6 +198,11 @@ class ConsentDialog(QDialog):
             self.target_select.addItem(NO_TARGET)
         self.target_select.setEnabled(bool(self._targets))
         self.target_error.hide()
+        if self._preselect is not None:
+            for index, target in enumerate(self._targets):
+                if target.handle == self._preselect.handle:
+                    self.target_select.setCurrentIndex(index)
+                    break
 
     def _build_body(self) -> ContentScroll:
         body = ContentScroll("Penjelasan izin panduan")
@@ -176,8 +211,10 @@ class ConsentDialog(QDialog):
         column.setContentsMargins(Space.XL, Space.XL, Space.XL, Space.L)
         column.setSpacing(Space.XS)
 
-        column.addWidget(TextLabel(TITLE_AI if self._ai_label else TITLE, "step"))
-        column.addWidget(TextLabel(self._what_happens(), "muted"))
+        self.title_label = TextLabel(self._title(), "step")
+        self.what_label = TextLabel(self._what_happens(), "muted")
+        column.addWidget(self.title_label)
+        column.addWidget(self.what_label)
         column.addSpacing(Space.L)
 
         column.addWidget(TextLabel("Tujuan", "field"))
@@ -212,6 +249,14 @@ class ConsentDialog(QDialog):
         self.target_error.hide()
         column.addSpacing(Space.M)
 
+        # Bagian izin. Disembunyikan saat izin sudah diberikan dan dialog hanya untuk memilih.
+        self.consent_part = QWidget()
+        outer = column
+        column = QVBoxLayout(self.consent_part)
+        column.setContentsMargins(0, 0, 0, 0)
+        column.setSpacing(Space.XS)
+        outer.addWidget(self.consent_part)
+
         column.addWidget(TextLabel("Privasi", "field"))
         column.addWidget(TextLabel(self._privacy_now(), "privacy"))
         if not self._ai_label:
@@ -226,21 +271,36 @@ class ConsentDialog(QDialog):
             column.addWidget(TextLabel(AGE_NOTE, "caption"))
         column.addSpacing(Space.M)
 
-        self.agree = QCheckBox(AGREE_AI if self._ai_label else AGREE)
+        self.agree = QCheckBox(self._agree_text())
         self.agree.setMinimumHeight(ControlHeight.NORMAL)
-        self.agree.setAccessibleDescription(AGREE_HELP)
+        self.agree.setAccessibleDescription(self._agree_help())
         column.addWidget(self.agree)
-        column.addWidget(TextLabel(AGREE_HELP, "caption"))
+        column.addWidget(TextLabel(self._agree_help(), "caption"))
         self.error = TextLabel(AGREE_MISSING, "error")
         column.addWidget(self.error)
         self.error.hide()
-        column.addStretch()
+        outer.addStretch()
 
         body.set_content(self._page)
         return body
 
     def _what_happens(self) -> str:
+        if not self._needs_consent:
+            return WHAT_HAPPENS_PICK
         return WHAT_HAPPENS_AI if self._ai_label else WHAT_HAPPENS
+
+    def _title(self) -> str:
+        if not self._needs_consent:
+            return TITLE_PICK
+        return TITLE_AI if self._ai_label else TITLE
+
+    def _agree_text(self) -> str:
+        if self._remember:
+            return AGREE_AI_REMEMBER if self._ai_label else AGREE_REMEMBER
+        return AGREE_AI if self._ai_label else AGREE
+
+    def _agree_help(self) -> str:
+        return AGREE_HELP_REMEMBER if self._remember else AGREE_HELP
 
     def _privacy_now(self) -> str:
         return PRIVACY_AI.format(label=self._ai_label) if self._ai_label else PRIVACY_NOW
@@ -265,7 +325,7 @@ class ConsentDialog(QDialog):
             QTimer.singleShot(0, lambda: self._reveal(self.target_error))
             QAccessible.updateAccessibility(QAccessibleAnnouncementEvent(self, TARGET_MISSING))
             return
-        if self.agree.isChecked():
+        if self.agree.isChecked() or not self._needs_consent:
             self.accept()
             return
         self.error.show()
@@ -281,7 +341,7 @@ class ConsentDialog(QDialog):
 
     def _clear_error(self, *_: object) -> None:
         self.error.hide()
-        self.agree.setAccessibleDescription(AGREE_HELP)
+        self.agree.setAccessibleDescription(self._agree_help())
 
     def _available_area(self) -> QRect:
         return self.parentWidget().screen().availableGeometry()

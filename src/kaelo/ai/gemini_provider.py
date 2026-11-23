@@ -9,6 +9,7 @@
 
 import logging
 import time
+from collections.abc import Callable
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
@@ -23,8 +24,13 @@ logger = logging.getLogger("kaelo")
 
 MAX_IMAGE_SIDE = 1600  # cukup untuk membaca label menu, tanpa mengirim gambar 2K/4K
 JPEG_QUALITY = 85
-MAX_OUTPUT_TOKENS = 1024
+# Termasuk token berpikir. Terlalu kecil membuat jawaban terpotong dan ditolak skema.
+MAX_OUTPUT_TOKENS = 4096
 TEMPERATURE = 0.2
+THINKING_LEVELS = ("minimal", "low", "medium", "high")
+# Uji R.1: sekitar 3 dari 10 permintaan ditolak server sibuk (503) lalu berhasil saat diulang.
+# Hanya error server yang diulang, sekali, supaya biaya dan waktu tunggu tetap terbatas.
+SERVER_RETRY_DELAY_S = 1.5
 
 Coordinate = Annotated[int, Field(ge=0, le=1000)]
 
@@ -125,11 +131,21 @@ class GeminiProvider:
         client: object | None = None,
         *,
         paid: bool = False,
+        thinking_level: str = "",
+        ultra_image: bool = False,
     ):
         if not api_key and client is None:
             raise AIError(ErrorKind.NO_KEY)
         self.model = model
         self.paid = paid
+        # Kosong: bawaan model. flash-lite bawaannya "minimal", terlalu dangkal untuk memilih
+        # tombol yang benar di antara ikon yang mirip (R.1).
+        self.thinking_level = thinking_level if thinking_level in THINKING_LEVELS else ""
+        # Gambar 2240 token, bukan 1120: ikon kecil di bilah bawah lebih terbaca.
+        self.ultra_image = ultra_image
+        self.sleep = time.sleep  # diganti di test supaya tidak benar-benar menunggu
+        # Dipanggil dari thread latar sebelum mengulang. Worker meneruskannya ke UI.
+        self.on_retry: Callable[[], None] | None = None
         self.label = f"Gemini ({model})"
         if client is None:
             from google import genai
@@ -147,26 +163,37 @@ class GeminiProvider:
     def analyze(self, request: GuidanceRequest) -> GuidanceResult:
         from google.genai import types
 
+        thinking = (
+            types.ThinkingConfig(thinking_level=self.thinking_level) if self.thinking_level else None
+        )
+        contents = [
+            self._image_part(request),
+            types.Part.from_text(text=build_context(request)),
+        ]
+        config = types.GenerateContentConfig(
+            system_instruction=SYSTEM_INSTRUCTION,
+            response_mime_type="application/json",
+            response_json_schema=RESPONSE_SCHEMA,
+            temperature=TEMPERATURE,
+            max_output_tokens=MAX_OUTPUT_TOKENS,
+            thinking_config=thinking,
+        )
         started = time.perf_counter()
-        try:
-            response = self._client.models.generate_content(
-                model=self.model,
-                contents=[
-                    types.Part.from_bytes(data=request.image, mime_type=request.image_mime),
-                    types.Part.from_text(text=build_context(request)),
-                ],
-                config=types.GenerateContentConfig(
-                    system_instruction=SYSTEM_INSTRUCTION,
-                    response_mime_type="application/json",
-                    response_json_schema=RESPONSE_SCHEMA,
-                    temperature=TEMPERATURE,
-                    max_output_tokens=MAX_OUTPUT_TOKENS,
-                ),
-            )
-        except Exception as error:
-            kind = classify(error)
-            logger.warning("Gemini gagal: %s (%s)", kind, type(error).__name__)
-            raise AIError(kind) from error
+        for attempt in (1, 2):
+            try:
+                response = self._client.models.generate_content(
+                    model=self.model, contents=contents, config=config
+                )
+                break
+            except Exception as error:
+                kind = classify(error)
+                logger.warning("Gemini gagal: %s (%s)", kind, type(error).__name__)
+                if kind is ErrorKind.SERVER and attempt == 1 and _is_api_error(error):
+                    if self.on_retry is not None:
+                        self.on_retry()
+                    self.sleep(SERVER_RETRY_DELAY_S)
+                    continue
+                raise AIError(kind) from error
 
         elapsed = (time.perf_counter() - started) * 1000
         text = _response_text(response)
@@ -179,6 +206,16 @@ class GeminiProvider:
         # Hanya status dan durasi. Instruksi dan isi gambar tidak masuk log (NFR-02).
         logger.info("Gemini: %s dalam %.0f ms", result.status, elapsed)
         return result
+
+    def _image_part(self, request: GuidanceRequest) -> object:
+        from google.genai import types
+
+        part = types.Part.from_bytes(data=request.image, mime_type=request.image_mime)
+        if self.ultra_image:
+            part.media_resolution = types.PartMediaResolution(
+                level=types.PartMediaResolutionLevel.MEDIA_RESOLUTION_ULTRA_HIGH
+            )
+        return part
 
 
 def classify(error: Exception) -> ErrorKind:
@@ -205,6 +242,13 @@ def classify(error: Exception) -> ErrorKind:
     ):
         return ErrorKind.NETWORK
     return ErrorKind.SERVER
+
+
+def _is_api_error(error: Exception) -> bool:
+    """Jawaban error dari server Gemini, bukan timeout atau jaringan yang putus."""
+    from google.genai import errors
+
+    return isinstance(error, errors.ServerError)
 
 
 def _response_text(response: object) -> str:

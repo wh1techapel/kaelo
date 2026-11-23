@@ -2,7 +2,7 @@
 
 AI Visual Tutor untuk Windows. Kaelo menyorot tombol yang perlu diklik, dan pengguna tetap melakukan klik sendiri.
 
-> **Status: Experimental, CP5.** Kaelo bisa memandu di jendela aplikasi apa pun. Dengan Gemini, Kaelo melihat jendela pilihanmu dan menandai satu langkah setiap kali. Tanpa key, panduan memakai 6 langkah demo.
+> **Status: Experimental, CP6 + revisi R.1 sampai R.4.** Kaelo bisa memandu di jendela aplikasi apa pun. Dengan Gemini, cukup ketik tujuanmu di chat: Kaelo menebak aplikasinya, melihat jendelanya, dan menandai satu langkah setiap kali. Tanpa key, panduan memakai 6 langkah demo.
 
 ## Dokumen
 
@@ -39,7 +39,7 @@ python -m pytest
 python -m pip check
 ```
 
-Hasil yang benar: `1067 passed` dan `No broken requirements found.`
+Hasil yang benar: `1148 passed` dan `No broken requirements found.`
 
 Uji jendela asli dan matriks resolusi dijelaskan di [docs/TESTING.md](docs/TESTING.md).
 
@@ -66,7 +66,16 @@ Khusus pengguna 18 tahun ke atas ([aturan Gemini API](https://aistudio.google.co
 2. Salin `.env.example` menjadi `.env` di folder project.
 3. Isi `KAELO_PROVIDER=gemini` dan `GEMINI_API_KEY=` dengan key-mu. Jangan tempel key di chat atau commit.
 4. Isi `GEMINI_PAID=true` hanya jika billing aktif. Selama false, dialog izin memperingatkan bahwa paket gratis boleh dipakai Google untuk melatih AI.
-5. Jalankan Kaelo. Header menulis "AI: Gemini (...)". Kalau key kosong, Kaelo memakai demo dan alasannya tertulis di Pengaturan.
+5. Opsional: `GEMINI_THINKING` (bawaan `low`). Lebih tinggi lebih lambat.
+6. Jalankan Kaelo. Header menulis "AI: Gemini (...)". Kalau key kosong, Kaelo memakai demo dan alasannya tertulis di Pengaturan.
+
+Dengan Gemini, **ketik tujuanmu di chat**, misalnya "Gimana cara pause lagu di Spotify?". Kaelo menebak aplikasinya dari tujuan, lalu langsung memandu:
+
+- Pertama kali, Kaelo meminta izin sekali (18+ dan privasi Gemini). Izin disimpan di `%APPDATA%\Kaelo\consent.json` dan bisa dicabut di **Pengaturan**.
+- Kalau Kaelo tidak yakin aplikasinya, muncul pilihan jendela dengan tebakannya sudah terpilih.
+- Kalau aplikasinya belum dibuka, Kaelo memintamu membukanya dan mulai sendiri begitu jendelanya muncul (paling lama 90 detik).
+- Pengelola password dan layar keamanan Windows tidak pernah dilihat.
+- Selama berpikir, compact menampilkan kata yang bergilir dan tahap yang sedang terjadi, misalnya "Menunggu jawaban Gemini".
 
 Kaelo membawa jendela pilihanmu ke depan dan melingkari tombolnya. Kalau kamu pindah ke aplikasi lain, lingkarannya hilang dan Kaelo mengecil menjadi bola kecil. Klik bolanya untuk kembali. Lingkaran ikut bergeser saat jendelanya dipindah.
 
@@ -121,7 +130,9 @@ Klik **DEBUG: tampilkan highlight contoh**. Klik dan scroll di area highlight ha
 
 ## Privasi, biaya, dan batasan
 
-- Tanpa key, Kaelo tidak memanggil API dan tidak ada biaya. Dengan Gemini, gambar jendela pilihanmu dikirim hanya selama panduan, setelah izin per sesi.
+- Tanpa key, Kaelo tidak memanggil API dan tidak ada biaya. Dengan Gemini, gambar jendela aplikasi yang dipandu dikirim hanya selama panduan, setelah izin (sekali, bisa dicabut).
+- Tebakan aplikasi dari tujuanmu dibuat di komputer ini. Daftar dan judul jendela tidak dikirim.
+- Satu-satunya file yang ditulis Kaelo adalah tanda izin (`consent.json`), tanpa tujuan, judul, atau gambar.
 - Overlay tidak membaca layar, mouse, atau keyboard. Kaelo tidak memakai hook global.
 - Teks tujuan yang kamu ketik hanya ada di memori dan hilang saat aplikasi ditutup.
 - Provider default adalah `mock`.

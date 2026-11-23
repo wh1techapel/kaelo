@@ -14,6 +14,7 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from ctypes import wintypes
@@ -21,6 +22,9 @@ from pathlib import Path
 
 # Alat uji alur jendela memakai mock: tanpa biaya Gemini, apa pun isi .env pemilik.
 os.environ["KAELO_PROVIDER"] = "mock"
+# Izin sekali (R.4) disimpan di folder sementara. Tanpa ini centang izin di uji ini masuk ke
+# %APPDATA% pemilik, dan run berikutnya tidak lagi menampilkan izin.
+os.environ["KAELO_STATE_DIR"] = tempfile.mkdtemp(prefix="kaelo-qa-")
 
 OUT = Path(sys.argv[1])
 OUT.mkdir(parents=True, exist_ok=True)
@@ -397,10 +401,13 @@ class Driver:
         self.expect_foreground("X compact", self.main)
         self.invariants("X compact")
 
-        # Izin lewat keyboard saja
+        # Izin lewat keyboard saja. Sejak D-017 izin diingat, jadi dicabut dulu lewat
+        # Pengaturan supaya dialog izin muncul lagi.
+        self.main.settings.revoke_button.click()
         click(self.center(self.main.guide_button))
         yield 800
-        self.check("keyboard: centang kosong lagi (izin hangus)", not dialog.agree.isChecked())
+        self.check("keyboard: izin dicabut, ditanya lagi", dialog.needs_consent)
+        self.check("keyboard: centang kosong lagi", not dialog.agree.isChecked())
         self.check("keyboard: fokus awal di centang", dialog.agree.hasFocus())
         key(VK_SPACE)
         yield 200

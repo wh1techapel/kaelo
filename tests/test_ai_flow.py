@@ -22,7 +22,12 @@ from kaelo.ui.main_window import MainWindow
 from kaelo.ui.overlay_window import OverlayWindow
 from kaelo.ui.quick_actions import Action
 from kaelo.ui.theme import EMBER, apply_theme
-from kaelo.ui.window_coordinator import AI_ERRORS, NO_TARGET_NOTICE, WindowCoordinator
+from kaelo.ui.window_coordinator import (
+    AI_ERRORS,
+    NO_TARGET_NOTICE,
+    STAGE_WAIT_AI,
+    WindowCoordinator,
+)
 
 
 def guide(instruction: str, status: Status = Status.GUIDE, box: bool = True) -> GuidanceResult:
@@ -137,12 +142,19 @@ def test_first_look_shows_thinking_then_the_step(qapp: QApplication, kaelo: Kael
 
     assert kaelo.controller.state is State.ANALYZING
     assert kaelo.compact.isVisible() and not kaelo.main.isVisible()
-    assert "sedang melihat" in kaelo.compact.step_title.text()
+    # R.2: indikator berpikir menggantikan judul, dengan tahap yang benar-benar terjadi.
+    assert kaelo.compact.thinking.isVisible()
+    # Tahap nyata berurutan: membawa jendela ke depan, melihat, lalu menunggu Gemini.
+    assert kaelo.compact.thinking.stage.startswith("Membawa")
+    assert wait_until(lambda: kaelo.compact.thinking.stage == STAGE_WAIT_AI)
+    assert not kaelo.compact.step_title.isVisible()
     assert not kaelo.compact.next_button.isVisible()
     assert not kaelo.overlay.isVisible()
 
     kaelo.ai.gate.set()
     wait_for(qapp, kaelo, State.WAITING_FOR_USER)
+    assert not kaelo.compact.thinking.isVisible()
+    assert kaelo.compact.step_title.isVisible()
 
     assert kaelo.compact.step_title.text() == "Klik Personalization."
     assert kaelo.compact.progress_label.text() == "Langkah 1"
@@ -288,7 +300,8 @@ def test_first_look_has_no_buttons_to_press(qapp: QApplication, kaelo: Kaelo) ->
     start(qapp, kaelo, guide("Klik."))
 
     assert not kaelo.compact.next_button.isVisible()
-    assert kaelo.compact.step_title.text() == "Kaelo sedang melihat jendelamu"
+    assert kaelo.compact.thinking.isVisible()
+    assert not kaelo.compact.step_title.isVisible()
     assert not kaelo.compact.status_label.isVisible()
     kaelo.ai.gate.set()
     wait_for(qapp, kaelo, State.WAITING_FOR_USER)

@@ -198,12 +198,20 @@ def test_step_shows_instruction_and_honest_progress(
 
     assert window.step_title.text() == INSTRUCTION
     assert window.step_detail.text() == DETAIL
-    assert window.progress_label.text() == "Langkah 2 dari 6"
+    # R.3: DEMO tetap jujur, tapi cukup sebagai tanda pendek di baris langkah.
+    assert window.progress_label.text() == "Langkah 2 dari 6 · DEMO"
     assert window.progress.isVisible()
     assert window.progress.accessibleName() == "Langkah 2 dari 6"
-    assert "menunggu kamu klik" in window.status_label.text()
-    assert "DEMO" in window.status_label.text()
-    assert "AI belum tersambung" in window.status_label.text()
+    # Menunggu klik sudah dikatakan tombolnya. Tidak ada teks status tambahan.
+    assert window.status_label.text() == ""
+    assert not window.status_label.isVisible()
+    # Alasan dilipat sampai diminta.
+    assert window.why_button.isVisible()
+    assert not window.step_detail.isVisible()
+    window.why_button.click()
+    assert window.step_detail.isVisible()
+    window.why_button.click()
+    assert not window.step_detail.isVisible()
 
 
 def dot_colors(window: CompactWindow) -> list[str]:
@@ -301,7 +309,7 @@ def test_pause_and_resume_are_one_button(qapp: QApplication, window: CompactWind
     assert events == ["resume"]
 
     window.set_paused(False)
-    assert "menunggu kamu klik" in window.status_label.text()
+    assert window.status_label.text() == ""
     assert window.pause_button.text() == "Jeda"
     assert window.pause_button.property("variant") == "ghost"
     assert window.next_button.property("variant") == "primary"
@@ -423,9 +431,11 @@ def test_existing_conversation_continues_here(qapp: QApplication) -> None:
     session.add_reply(conversation, "Balasan main")
 
     compact = make_window(qapp, session)
-    assert compact.conversation.message_texts() == ["Dari main window", "Balasan main"]
+    # R.3: tujuan dari main sudah menjadi langkahnya, jadi tidak diulang di compact.
+    assert compact.conversation.message_texts() == []
 
     ask(qapp, compact, "Dari compact")
+    assert compact.conversation.message_texts() == ["Dari compact", STEP_QUESTION_REPLY]
     assert session.current is conversation
     assert len(session.history()) == 1
     compact.close()
@@ -535,7 +545,8 @@ def test_opening_with_a_long_exchange_starts_at_the_instruction(qapp: QApplicati
     compact.show_at_right_edge()
     settle(qapp)
 
-    assert compact.conversation.verticalScrollBar().maximum() > 0
+    # Percakapan panjang dari main tidak ikut, jadi instruksi langsung terbaca di atas.
+    assert compact.conversation.message_texts() == []
     assert compact.conversation.verticalScrollBar().value() == 0
     compact.close()
     compact.deleteLater()
@@ -577,12 +588,12 @@ def test_every_control_is_reachable_by_tab_in_visual_order(
         window.pause_button,
         window.expand_button,
         window.end_button,
+        window.why_button,
         window.back_button,
         window.restart_button,
         window.next_button,
         window.composer.edit,
         window.composer.send_button,
-        window.pause_button,
     ]
 
 
@@ -608,8 +619,12 @@ def test_tab_scrolls_the_debug_control_into_view(
     settle(qapp)
     window.conversation.setFocus()
 
-    QTest.keyClick(window.conversation, Qt.Key.Key_Tab)
-    settle(qapp)
+    # "Kenapa?" ada di atas tombol DEBUG, jadi Tab kedua yang sampai.
+    for _ in range(3):
+        QTest.keyClick(qapp.focusWidget(), Qt.Key.Key_Tab)
+        settle(qapp)
+        if qapp.focusWidget() is window.demo_button:
+            break
 
     assert qapp.focusWidget() is window.demo_button
     assert shown_in_scroll(window.demo_button, window)
@@ -943,7 +958,7 @@ def test_navigation_asks_and_does_not_decide(qapp: QApplication, window: Compact
     window.restart_button.click()
 
     assert events == ["next", "back", "restart"]
-    assert window.progress_label.text() == "Langkah 2 dari 6"
+    assert window.progress_label.text() == "Langkah 2 dari 6 · DEMO"
 
 
 def test_back_is_disabled_on_the_first_step_with_a_reason(

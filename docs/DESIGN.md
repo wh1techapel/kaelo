@@ -70,14 +70,31 @@ Mode rapat main window aktif di bawah tinggi 560 atau lebar 760.
 
 Sejak CP4 compact adalah mini beranda (arah A, dipilih pemilik). Menggantikan desain R.4 yang memakai pill status, kartu langkah, dan dua tombol biasa.
 
-- Lebar 340. Urutan: Jeda, Perbesar, Akhiri (header, bisa di-drag), progres, langkah dan mini-chat (scroll), wajah Kaelo, kotak tanya, privasi.
+- Lebar 340, tinggi awal 560. Urutan: Jeda, Perbesar, Akhiri (header, bisa di-drag), progres, langkah dan mini-chat (scroll), wajah Kaelo, kotak tanya, tanda aplikasi yang dilihat.
 - Instruksi ditulis langsung di atas langit dengan `FontSize.GUIDE`, tanpa kartu dan tanpa garis pembatas.
 - Progres memakai `StepDots`: titik lewat (olive), titik sekarang lebih panjang (orange), sisanya (border). Nomor langkah juga tertulis.
 - Satu `PRIMARY`: Lanjut saat berjalan, Lanjutkan saat terjeda. Kembali, Ulangi, Jeda, Perbesar, Akhiri memakai `GHOST`.
-- Status di bawah tombol selalu menyebut DEMO selama AI belum tersambung.
+- R.3, hanya yang dibaca saat panduan yang tampil:
+  - DEMO cukup sebagai tanda di baris langkah ("Langkah 2 dari 6 · DEMO"), bukan kalimat status.
+  - Tidak ada status "menunggu kamu klik". Tombolnya sudah mengatakan itu. Status hanya untuk Terjeda, error, dan pemberitahuan.
+  - Alasan langkah dilipat di **Kenapa?** (`GHOST`), tertutup lagi di langkah berikutnya.
+  - Mini-chat hanya menampilkan tanya-jawab yang diketik di compact. Tujuan dari jendela utama tidak diulang.
+  - Penghitung permintaan AI hanya tampil bila sisanya 5 atau kurang.
+  - Ambil contoh layar hanya di mode demo. Mode AI sudah melihat jendela setiap langkah.
+  - Baris bawah: "Kaelo melihat Spotify" (D-016). Rincian pengiriman ada di tooltip dan nama aksesibel.
 - Teks berhenti sebelum halo Kaelo (`MESSAGE_CLEARANCE`), seperti percakapan di beranda.
 - Di bawah tinggi 440 judul memakai `step` dan wajah Kaelo disembunyikan, bukan tombol atau status privasi.
-- Mode AI (CP5): tombol menjadi **Sudah kuklik** (`PRIMARY`) dan **Periksa lagi**. Kembali disembunyikan karena AI tidak bisa memutar balik aplikasi. Saat menunggu, Kaelo berpikir dan tombol nonaktif. Langkah pertama tanpa tombol. Error memakai role `error` dengan satu tombol pemulihan. Penghitung permintaan tampil di bawah status.
+- Mode AI (CP5): tombol menjadi **Sudah kuklik** (`PRIMARY`) dan **Periksa lagi**. Kembali disembunyikan karena AI tidak bisa memutar balik aplikasi. Saat menunggu, tombol nonaktif. Langkah pertama tanpa tombol. Error memakai role `error` dengan satu tombol pemulihan.
+
+## Indikator berpikir (R.2)
+
+- Menggantikan instruksi selama Kaelo berpikir, supaya instruksi lama tidak terbaca seolah masih berlaku.
+- Baris atas: percik enam sinar (orange, berdenyut dan berputar pelan), kata kerja bergilir tiap 2,6 detik dengan pudar 0,28 detik dan kilau cream yang berjalan, lalu detik yang lewat mulai detik ke-3.
+- Baris bawah (caption): tahap yang benar-benar terjadi, misalnya "Membawa Spotify ke depan", "Melihat jendela Spotify", "Menunggu jawaban Gemini", "Gemini sedang sibuk, mencoba sekali lagi". Setelah 15 detik ditambah kalimat bahwa ini lebih lama dari biasanya.
+- 30 FPS, dan tetap berjalan walau compact tidak aktif, karena Kaelo sendiri yang membawa aplikasi target ke depan saat berpikir. Bola compact ikut boleh bergerak selama `THINKING`. Timer mati begitu indikator tersembunyi.
+- Reduced motion, animasi dimatikan, atau High Contrast: kata tetap "Berpikir…", tanpa kilau dan denyut. Detik dan tahap tetap diperbarui.
+- Screen reader hanya diberi tahu tahapnya, bukan setiap kata bergilir.
+- Bola kecil (saat pengguna di aplikasi lain) diberi busur orange yang berputar selama berpikir.
 - Teks privasi berubah sesuai mode. Mode AI tidak boleh menulis "tidak dikirim".
 
 ## Highlight dan bola Kaelo (CP6)
@@ -91,6 +108,7 @@ Sejak CP4 compact adalah mini beranda (arah A, dipilih pemilik). Menggantikan de
 ![Render dialog izin](design/consent-dialog.png)
 
 - Dialog izin: penjelasan bisa scroll, Batal dan Mulai tidak. Centang selalu kosong saat dibuka.
+- R.4: izin cukup sekali ("jangan tanya lagi"). Sesudahnya dialog yang sama hanya muncul sebagai pemilih aplikasi ("Aplikasi mana yang ingin dibantu?") tanpa bagian izin, saat Kaelo tidak yakin. Jendela yang ditebak dari tujuan sudah terpilih.
 - Mulai tidak dinonaktifkan. Tanpa centang muncul error di bawahnya dan sesi ditolak.
 - Di layar pendek fokus awal ke penjelasan, supaya fokus tidak tersembunyi.
 - Saat terjeda di main: label Panduan terjeda, Kembali ke panduan (`PRIMARY`), dan Akhiri ada di header semua adegan.

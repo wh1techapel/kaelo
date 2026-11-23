@@ -103,6 +103,8 @@ class MainWindow(QWidget):
     MINIMUM_SIZE = QSize(480, 400)
 
     guide_requested = Signal()  # mulai, atau kembali ke panduan yang terjeda
+    goal_submitted = Signal(object)  # Conversation. Mode otomatis: chat langsung memandu
+    consent_revoke_requested = Signal()
     end_guidance_requested = Signal()
     close_requested = Signal()
 
@@ -113,6 +115,7 @@ class MainWindow(QWidget):
         self._scene = Scene.HOME
         self._arranging = False
         self._guidance_active = False
+        self._auto_guide = False
         self._idle_label = MODE_DEMO
 
         self.setWindowTitle("Kaelo")
@@ -220,6 +223,7 @@ class MainWindow(QWidget):
         self.history.chosen.connect(self._open_conversation)
         self.settings.back_requested.connect(self._go_back)
         self.settings.animation_toggled.connect(self.orb.set_animation_allowed)
+        self.settings.revoke_requested.connect(self.consent_revoke_requested)
 
         self.session.current_changed.connect(self._on_current_changed)
         self.session.message_added.connect(self._on_message_added)
@@ -249,6 +253,17 @@ class MainWindow(QWidget):
         self.settings.set_value("Provider AI", provider)
         self.settings.set_value("Privasi", privacy)
 
+    def set_auto_guide(self, enabled: bool) -> None:
+        """R.4: pesan di chat menjadi tujuan panduan, tanpa tombol dan tanpa balasan simulasi."""
+        self._auto_guide = enabled
+
+    @property
+    def auto_guide(self) -> bool:
+        return self._auto_guide
+
+    def set_consent_status(self, text: str, can_revoke: bool) -> None:
+        self.settings.set_consent(text, can_revoke)
+
     def set_guidance_active(self, active: bool) -> None:
         """Aktif di main window selalu berarti terjeda (K5)."""
         self._guidance_active = active
@@ -277,7 +292,10 @@ class MainWindow(QWidget):
         if conversation is None:
             return
         self.composer.clear()
-        self.responder.respond(conversation)
+        if self._auto_guide:
+            self.goal_submitted.emit(conversation)
+        else:
+            self.responder.respond(conversation)
         self.composer.edit.setFocus()
 
     def _run_action(self, action: str) -> None:

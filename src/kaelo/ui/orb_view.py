@@ -62,7 +62,9 @@ class OrbView(QWidget):
             and self._accessibility.motionPreference() == Qt.MotionPreference.NoPreference
             and self.isVisible()
             and not window.isMinimized()
-            and window.isActiveWindow()
+            # Saat berpikir Kaelo membawa aplikasi pilihanmu ke depan. Justru saat itu
+            # bola harus tetap hidup, jadi berpikir boleh bergerak walau jendela tidak aktif.
+            and (window.isActiveWindow() or self.motion.mood is Mood.THINKING)
         )
 
     def set_animation_allowed(self, allowed: bool) -> None:
@@ -73,6 +75,7 @@ class OrbView(QWidget):
         if mood is self.motion.mood:
             return
         self.motion.set_mood(mood)
+        self.refresh()
         self._be_lively()
         if not self.is_animating:
             self.update()
