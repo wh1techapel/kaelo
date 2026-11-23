@@ -16,7 +16,7 @@ from enum import StrEnum
 
 from PySide6.QtCore import QObject, Signal
 
-from kaelo.ai.guidance import GuidanceResult, Status
+from kaelo.ai.guidance import GuidanceResult, Status, Target
 from kaelo.ai.mock_provider import MockProvider
 from kaelo.ai.provider import AIError, AIProvider, ErrorKind, Feedback
 from kaelo.config import DEFAULT_MAX_REQUESTS
@@ -25,6 +25,8 @@ from kaelo.screen.windows import TargetWindow
 logger = logging.getLogger("kaelo")
 
 HISTORY_LENGTH = 5
+# CP8: instruksi yang sama sebanyak ini berturut-turut berarti pengguna kemungkinan tertahan.
+STUCK_REPEATS = 3
 # CP7: berapa kali Kaelo boleh meminta langkah sendiri karena tampilan berubah, untuk satu
 # instruksi yang sama. Sesudahnya menunggu Sudah kuklik atau Periksa lagi (pilihan pemilik).
 AUTO_PER_STEP = 1
@@ -67,6 +69,15 @@ class Step:
         return self.guidance.why
 
 
+class Outcome(StrEnum):
+    """Hasil akhir panduan (PRD CP8): Berhasil, Perlu konfirmasi, Tertahan."""
+
+    DONE = "done"  # AI melihat buktinya
+    CONFIRMED = "confirmed"  # pengguna yang memastikan berhasil
+    BLOCKED = "blocked"  # tidak bisa lanjut di jendela ini
+    STOPPED = "stopped"  # diakhiri sebelum selesai
+
+
 @dataclass(frozen=True)
 class Summary:
     """Sampai mana sesi terakhir berjalan, untuk pesan ringkasan di percakapan."""
@@ -74,6 +85,8 @@ class Summary:
     reached: int
     total: int | None
     completed: bool
+    outcome: Outcome = Outcome.STOPPED
+    reason: str = ""  # bukti (DONE) atau alasan (BLOCKED)
 
 
 class GuidanceController(QObject):
@@ -84,6 +97,7 @@ class GuidanceController(QObject):
     """
 
     state_changed = Signal(object)  # State
+    step_changed = Signal()  # langkah yang sama, tapi yang ditunjuk berubah (Tanya Kaelo)
     analysis_requested = Signal()  # baca `pending` untuk detailnya
 
     def __init__(
@@ -106,6 +120,8 @@ class GuidanceController(QObject):
         self._allowed = max_requests
         self._auto_used = 0
         self._auto_instruction = ""
+        self._repeats = 0
+        self._confirmed = False
         self._error: AIError | None = None
         self._completion: GuidanceResult | None = None
         self._summary: Summary | None = None
@@ -158,6 +174,31 @@ class GuidanceController(QObject):
         return self._completion if self._state is State.COMPLETED else None
 
     @property
+    def needs_confirmation(self) -> bool:
+        """CP8: AI belum yakin tujuan tercapai. Pengguna menjawab Ya atau Belum."""
+        step = self.step
+        return (
+            step is not None
+            and not self.provider.is_demo
+            and self._state in STEPPING_STATES
+            and step.guidance.status is Status.VERIFY
+        )
+
+    @property
+    def is_blocked(self) -> bool:
+        step = self.step
+        return step is not None and step.guidance.status is Status.BLOCKED
+
+    @property
+    def stuck(self) -> bool:
+        """Instruksi yang sama sudah diberikan beberapa kali berturut-turut."""
+        return self._repeats >= STUCK_REPEATS
+
+    @property
+    def confirmed_by_user(self) -> bool:
+        return self._confirmed and self._state is State.COMPLETED
+
+    @property
     def auto_available(self) -> bool:
         """Masih boleh lanjut sendiri untuk instruksi ini. Demo tidak pernah lanjut sendiri."""
         return not self.provider.is_demo and self._auto_used < AUTO_PER_STEP
@@ -194,6 +235,8 @@ class GuidanceController(QObject):
         self._used = 0
         self._auto_used = 0
         self._auto_instruction = ""
+        self._repeats = 0
+        self._confirmed = False
         self._allowed = self._max_requests
         return self._ask(Feedback.START, 1)
 
@@ -225,6 +268,43 @@ class GuidanceController(QObject):
             return False
         self._auto_used += 1
         return self._ask(Feedback.CHANGED, self._number + 1)
+
+    def confirm_done(self) -> bool:
+        """CP8: pengguna memastikan tujuannya tercapai. Ditandai dikonfirmasi pengguna."""
+        if not self.needs_confirmation:
+            return False
+        self._confirmed = True
+        self._completion = self._guidance
+        return self._move_to(State.COMPLETED)
+
+    def not_done(self) -> bool:
+        """CP8: pengguna bilang belum berhasil. AI mencari langkah perbaikan."""
+        if not self.needs_confirmation:
+            return False
+        return self._ask(Feedback.NOT_DONE, self._number + 1)
+
+    def not_found(self) -> bool:
+        """CP8: pengguna tidak menemukan elemen yang ditunjuk. AI mencari cara lain."""
+        if self._state not in STEPPING_STATES or self.provider.is_demo:
+            return False
+        return self._ask(Feedback.NOT_FOUND, max(1, self._number))
+
+    def use_request(self) -> bool:
+        """Tanya Kaelo memakai jatah permintaan yang sama. False bila batas sudah tercapai."""
+        if not self.is_active or self.provider.is_demo:
+            return False
+        if self._used >= self._allowed:
+            return False
+        self._used += 1
+        return True
+
+    def point_to(self, target: Target) -> bool:
+        """Tanya Kaelo menunjuk elemen lain: lingkaran langkah ini pindah ke sana."""
+        if self._state not in STEPPING_STATES or self._guidance is None:
+            return False
+        self._guidance = self._guidance.model_copy(update={"target": target})
+        self.step_changed.emit()
+        return True
 
     def recheck(self) -> bool:
         """Lihat lagi langkah yang sama, misalnya karena kotaknya meleset."""
@@ -269,6 +349,7 @@ class GuidanceController(QObject):
         self._number = number
         self._guidance = result
         instruction = " ".join(result.instruction.casefold().split())
+        self._repeats = self._repeats + 1 if instruction == self._auto_instruction else 1
         if instruction != self._auto_instruction:
             # Instruksi baru: jatah lanjut sendiri dipulihkan. Instruksi yang sama diulang
             # (misalnya karena yang terlihat hanya hover) tidak memulihkannya.
@@ -290,7 +371,9 @@ class GuidanceController(QObject):
             return False
         if self.is_active and self._guidance is not None:
             completed = self._state is State.COMPLETED
-            self._summary = Summary(self._number, self._total(), completed)
+            self._summary = Summary(
+                self._number, self._total(), completed, *self._outcome(completed)
+            )
         self._target = None
         self._goal = ""
         self._guidance = None
@@ -301,6 +384,7 @@ class GuidanceController(QObject):
 
     def _ask(self, feedback: Feedback, number: int) -> bool:
         self._pending = (feedback, number)
+        self._confirmed = False
         if not self.provider.is_demo:
             if self._used >= self._allowed:
                 self._error = AIError(ErrorKind.LIMIT)
@@ -310,6 +394,16 @@ class GuidanceController(QObject):
         self._move_to(State.ANALYZING)
         self.analysis_requested.emit()
         return True
+
+    def _outcome(self, completed: bool) -> tuple[Outcome, str]:
+        if completed and self._confirmed:
+            return Outcome.CONFIRMED, ""
+        if completed:
+            evidence = self._completion.verification if self._completion else ""
+            return Outcome.DONE, evidence
+        if self._guidance is not None and self._guidance.status is Status.BLOCKED:
+            return Outcome.BLOCKED, self._guidance.instruction
+        return Outcome.STOPPED, ""
 
     def _total(self) -> int | None:
         total = getattr(self.provider, "total", None)

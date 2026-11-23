@@ -9,7 +9,7 @@ from screen_fakes import OBS
 from kaelo.ai.guidance import GuidanceResult, Status
 from kaelo.ai.mock_provider import DEMO_DONE, OBS_WEBCAM, MockProvider
 from kaelo.ai.provider import AIError, ErrorKind, Feedback, GuidanceRequest
-from kaelo.tutor.controller import GuidanceController, State, Summary
+from kaelo.tutor.controller import GuidanceController, Outcome, State, Summary
 
 TOTAL = len(OBS_WEBCAM)
 
@@ -222,7 +222,10 @@ def test_summary_says_how_far_the_session_went(
     for action in path:
         ACTIONS[action](controller)
 
-    assert controller.summary == summary
+    got = controller.summary
+    actual = (got.reached, got.total, got.completed) if got else None
+    expected = (summary.reached, summary.total, summary.completed) if summary else None
+    assert actual == expected
 
 
 # Alur AI: jawaban datang belakangan
@@ -334,7 +337,7 @@ def test_ai_completion_keeps_the_evidence(ai: GuidanceController) -> None:
     assert ai.state is State.COMPLETED
     assert ai.completion.verification == "Terlihat di layar."
     ai.stop()
-    assert ai.summary == Summary(1, None, True)
+    assert ai.summary == Summary(1, None, True, Outcome.DONE, "Terlihat di layar.")
 
 
 def test_demo_requests_are_not_counted(controller: GuidanceController) -> None:

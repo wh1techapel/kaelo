@@ -198,3 +198,23 @@
 - **Izin:** teks izin menyebut pemeriksaan tiap detik dan pengiriman saat tampilan berubah. `CONSENT_VERSION` naik ke 2, jadi izin lama ditanyakan sekali lagi. Pengaturan punya sakelar "Lanjut sendiri setelah kamu klik".
 - **Demo:** tidak lanjut sendiri, karena langkah demo tidak membaca layar.
 - **Belum:** pertanyaan di Tanya Kaelo dijawab AI (checkpoint sendiri). Tombol "Tidak ketemu" (PRD §6.3) belum ada, Periksa lagi masih dipakai.
+
+
+## D-019: Tanya Kaelo dan CP8 (verifikasi dan pemulihan)
+
+- **Tanggal:** 23 November 2026
+- **Dasar:** jawaban pemilik: jawaban berupa teks dan boleh menunjuk, izin tidak ditanyakan ulang untuk pertanyaan, verifikasi lewat tombol Ya dan Belum, CP7 di-commit dulu.
+- **Tanya Kaelo:**
+  - Pertanyaan di compact dikirim ke Gemini bersama gambar jendela yang sama, tujuan, instruksi sekarang, dan dua tanya-jawab sebelumnya. Jawaban paling 300 karakter.
+  - Bila pertanyaannya soal letak, Gemini memberi kotak. Lingkaran langkah ini pindah ke sana dengan label "Ini: ...", dan pengawas perubahan CP7 mulai lagi dengan area fokus baru.
+  - Memakai jatah 20 permintaan per sesi yang sama. Ditolak dengan sopan saat Kaelo sedang berpikir. Bila langkah berikutnya diminta saat jawaban belum datang, jawabannya dibatalkan.
+  - Teks pertanyaan tidak masuk log. Izin tidak ditanyakan ulang (pilihan pemilik), teks Pengaturan menyebutnya.
+  - Mode demo tetap memakai balasan simulasi. Mode AI berlabel "Kaelo", bukan "Kaelo (simulasi)".
+- **CP8 (umum, bukan khusus OBS, sesuai D-014):**
+  - Langkah `verify`: tombol menjadi **Ya, berhasil** (`PRIMARY`) dan **Belum**. Ya menyelesaikan panduan dengan tanda "kamu yang memastikan". Belum meminta Gemini mencari yang masih kurang (`Feedback.NOT_DONE`). Tidak ada pengawasan klik selama menunggu jawaban ini.
+  - **Tidak ketemu** (PRD §6.3) di langkah AI meminta cara lain atau letak yang lebih jelas (`Feedback.NOT_FOUND`), tanpa pindah nomor langkah.
+  - Langkah `blocked`: tanpa lingkaran, pemberitahuan tertahan, tanpa pengawasan klik.
+  - Instruksi yang sama 3 kali berturut-turut: saran memakai Tanya Kaelo atau Tidak ketemu.
+  - Aturan prompt baru: kembalikan pengguna bila salah membuka menu atau dialog, jelaskan pesan error yang terlihat, dan jangan mengulang langkah yang jelas sudah selesai.
+  - Ringkasan di chat menyebut hasil: berhasil (dengan bukti yang terlihat), dipastikan pengguna, tertahan (dengan alasan), atau berhenti.
+- **Tidak dikerjakan:** pemulihan khusus webcam OBS dari PRD CP8 (sumber duplikat, preview hitam). Aturan umum di atas yang menanganinya lewat Gemini.

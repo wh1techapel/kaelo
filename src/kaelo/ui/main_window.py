@@ -34,7 +34,7 @@ from kaelo.tutor.demo_replies import (
 )
 from kaelo.tutor.session import Conversation, ConversationSession, Message, Role
 from kaelo.ui.composer import Composer
-from kaelo.ui.conversation_view import SIMULATED_NAME, ConversationView
+from kaelo.ui.conversation_view import AI_NAME, SIMULATED_NAME, ConversationView
 from kaelo.ui.icons import Icon
 from kaelo.ui.info_pages import HistoryPage, SettingsPage
 from kaelo.ui.main_layout import Measures, Scene, arrange, is_dense
@@ -243,7 +243,10 @@ class MainWindow(QWidget):
         self.responder.default_reply = CHAT_GUIDE_ONLY if label else NOT_CONNECTED
         self.privacy_status.setText(PRIVACY_AI if label else PRIVACY)
         if label:
-            privacy = "Gambar jendela pilihanmu dikirim ke Google Gemini hanya selama panduan."
+            privacy = (
+                "Gambar jendela pilihanmu dikirim ke Google Gemini hanya selama panduan, "
+                "bersama pertanyaan yang kamu ketik di Tanya Kaelo."
+            )
             if not paid:
                 privacy += " Paket gratis: Google boleh memakainya untuk melatih AI."
             provider = f"{label}. Dipakai untuk panduan di layar."
@@ -258,6 +261,7 @@ class MainWindow(QWidget):
     def set_auto_guide(self, enabled: bool) -> None:
         """R.4: pesan di chat menjadi tujuan panduan, tanpa tombol dan tanpa balasan simulasi."""
         self._auto_guide = enabled
+        self.conversation.speaker = AI_NAME if enabled else SIMULATED_NAME
 
     @property
     def auto_guide(self) -> bool:
@@ -365,7 +369,7 @@ class MainWindow(QWidget):
             self.orb.set_mood(Mood.HAPPY)
             # Saat tersembunyi, compact window yang mengumumkan.
             if self.isVisible():
-                announcement = f"{SIMULATED_NAME}: {message.text}"
+                announcement = f"{self.conversation.speaker}: {message.text}"
                 QAccessible.updateAccessibility(QAccessibleAnnouncementEvent(self, announcement))
 
     def _on_busy_changed(self, busy: bool) -> None:

@@ -26,7 +26,7 @@ SETTINGS = (
     (
         "Batasan",
         "Eksperimental. Fitur AI (Gemini) hanya untuk pengguna 18 tahun ke atas. "
-        "Chat dipakai untuk menyebut tujuan. Jawaban berupa panduan di layar.",
+        "Chat dipakai untuk menyebut tujuan. Pertanyaan di Tanya Kaelo dijawab AI.",
     ),
 )
 

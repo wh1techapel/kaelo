@@ -17,13 +17,43 @@ Status: `PASS`, `PARTIAL`, `BLOCKED`, atau `NOT STARTED`.
 | R.1-R.4 | Revisi uji pemilik: lingkaran, indikator berpikir, compact, mode otomatis | PARTIAL: implementasi dan uji selesai, menunggu review pemilik | D-017 |
 | CP6.5 | Mode otomatis: izin sekali, chat langsung memandu (P1) | PARTIAL: izin sekali dan chat memandu dibuat di R.4 | D-016, D-017 |
 | CP7 | Adaptive loop: lanjut sendiri setelah klik | PARTIAL: implementasi dan uji selesai, menunggu cek manual pemilik | D-018 |
-| CP8 | Verification & recovery | NOT STARTED | - |
+| Tanya Kaelo | Pertanyaan di compact dijawab AI | PARTIAL: implementasi dan uji selesai, menunggu cek manual | D-019 |
+| CP8 | Verification & recovery (umum) | PARTIAL: implementasi dan uji selesai, menunggu cek manual | D-019 |
 | CP9 | Privacy, reliability, QA | NOT STARTED | - |
 | CP10 | Packaging & pilot | NOT STARTED | - |
 
 ## CP2-R: posisi terakhir (22 November 2026)
 
 Baca `docs/CP2-R.md` dan `docs/TESTING.md` sebelum bekerja. CP2 dan R.2 sampai R.6 sudah dibangun dan diuji otomatis, termasuk di jendela asli. Sisanya cek manual pemilik di bawah. Harness **belum ada**. State panduan mock ada di `tutor/controller.py`, percakapan di `tutor/session.py`. Klik fisik menembus overlay belum dikonfirmasi pemilik: wajib PASS sebelum CP5 (PRD CP2: critical). CP3 dimulai lebih dulu atas persetujuan pemilik (D-013).
+
+## Tanya Kaelo dan CP8 (23 November 2026)
+
+Keputusan ada di D-019.
+
+### Bukti validasi
+
+| Pemeriksaan | Hasil |
+|---|---|
+| `python -m pytest` | PASS, 1196 test |
+| Tanya Kaelo: jawaban, menunjuk, sedang berpikir, gagal, batas, dibatalkan langkah baru | PASS, test otomatis |
+| CP8: Ya, Belum, Tidak ketemu, tertahan, langkah berulang, ringkasan hasil | PASS, test otomatis |
+| `qa_ask.py` dengan Gemini asli | PASS: jawaban Indonesia, lingkaran pindah tepat ke kotak centang ("Ini: Tampilkan lirik"), Tidak ketemu memberi langkah pengganti, 3 permintaan |
+| `qa_cp7.py --scripted` | PASS, 4 dari 4 lanjut sendiri |
+| `qa_realwin.py` 3 siklus | PASS, 92 dari 92 (diulang tanpa pytest berjalan bersamaan) |
+| `run_matrix.py` | PASS, 306 dari 306 |
+| Render compact: Ya/Belum, sedang menjawab, jawaban | PASS, diperiksa mata |
+| Langkah `verify` dan `blocked` dari Gemini asli | NOT TESTED: belum muncul di uji, hanya diuji dengan jawaban tiruan |
+
+### Isu diketahui
+
+- Indikator "sedang menjawab" tampil di atas pertanyaanmu, bukan di bawahnya.
+- Jawaban yang menunjuk elemen menghabiskan jatah lanjut sendiri yang lama: pengawas mulai lagi dari gambar baru.
+
+### Cek manual pemilik
+
+1. Mulai panduan di Spotify. Di kotak Tanya Kaelo tulis "tombolnya yang mana?". Kaelo menjawab dan lingkaran pindah ke tombol itu.
+2. Tekan **Tidak ketemu**. Kaelo memberi cara lain.
+3. Saat Kaelo bertanya "Apakah ... sudah ...?", jawab **Belum** sekali, lalu **Ya, berhasil**. Ringkasan di jendela utama menyebut kamu yang memastikan.
 
 ## CP7: Lanjut sendiri setelah klik (23 November 2026)
 

@@ -16,6 +16,11 @@ Aturan lifecycle (docs/CP2-R.md):
 - CP7: selama menunggu klik, ChangeWatcher memotret kecil jendela target sekali per detik
   (hanya di memori). Bila tampilan berubah stabil setelah ada input, Kaelo meminta langkah
   berikutnya sendiri, paling banyak sekali per instruksi. Sudah kuklik tetap jadi cadangan.
+- Tanya Kaelo: pertanyaan di compact dijawab Gemini dari gambar jendela yang sama. Bila
+  jawabannya menunjuk elemen, lingkaran langkah ini pindah ke sana. Memakai jatah yang sama.
+- CP8: langkah `verify` meminta Ya atau Belum, Tidak ketemu meminta cara lain, langkah yang
+  terus berulang diberi saran, dan ringkasan akhir menyebut hasilnya (berhasil, dipastikan
+  pengguna, tertahan, berhenti).
 - R.4 (mode otomatis): tujuan yang diketik di chat langsung memulai panduan. Aplikasinya
   ditebak dari tujuan (tutor/app_match.py). Izin cukup sekali bila `consent_store` mengingat,
   lalu dialog hanya muncul untuk memilih aplikasi saat Kaelo tidak yakin.
@@ -30,7 +35,15 @@ from PySide6.QtWidgets import QApplication
 
 from kaelo.ai.gemini_provider import encode_for_ai
 from kaelo.ai.guidance import Status
-from kaelo.ai.provider import AIError, ErrorKind, Feedback, GuidanceRequest
+from kaelo.ai.provider import (
+    AIError,
+    Answer,
+    ErrorKind,
+    Feedback,
+    GuidanceRequest,
+    QuestionRequest,
+)
+from kaelo.tutor.session import Role
 from kaelo.ai.worker import GuidanceWorker
 from kaelo.screen.apps import app_display_name, is_private_app
 from kaelo.screen.capture import CaptureFailure, CaptureService
@@ -40,7 +53,7 @@ from kaelo.screen.watcher import Presence, TargetWatcher
 from kaelo.screen.windows import Problem, WindowState, WindowSystem
 from kaelo.tutor.app_match import AppMatch, MatchKind, match_target
 from kaelo.tutor.consent_store import ConsentStore, MemoryConsent, consent_scope
-from kaelo.tutor.controller import GuidanceController, State, Summary
+from kaelo.tutor.controller import GuidanceController, Outcome, State, Summary
 from kaelo.tutor.session import Conversation
 from kaelo.ui.compact_window import CompactWindow
 from kaelo.ui.consent_dialog import ConsentDialog
@@ -76,6 +89,18 @@ HIGHLIGHT_FAILED = "Kotak tidak bisa ditampilkan di posisi ini. Geser jendelanya
 # Jeda setelah jendela dibawa ke depan, supaya Windows selesai menggambarnya sebelum diambil.
 ACTIVATE_SETTLE_MS = 250
 NO_TARGET_NOTICE = "Kaelo tidak yakin letaknya, jadi tidak ada kotak. Ikuti petunjuk di atas."
+# CP8
+BLOCKED_NOTICE = "Kaelo tertahan di sini. Periksa lagi setelah kamu membereskannya, atau Akhiri."
+VERIFY_NOTICE = "Kaelo belum bisa memastikan sendiri. Lihat jendelanya, lalu jawab."
+STUCK_NOTICE = (
+    "Sepertinya langkah ini belum berhasil. Tanya Kaelo di bawah, atau tekan Tidak ketemu."
+)
+# Tanya Kaelo
+ANSWER_BUSY = "Tunggu sebentar, Kaelo sedang memikirkan langkahmu. Tanyakan lagi sesudahnya."
+ANSWER_LIMIT = "Jatah permintaan AI sesi ini sudah habis, jadi pertanyaan ini belum bisa dijawab."
+ANSWER_NO_SESSION = "Pertanyaan dijawab saat panduan berjalan. Tulis tujuanmu di jendela utama."
+ANSWER_DROPPED = "Pertanyaanmu tidak dijawab karena Kaelo pindah ke langkah berikutnya."
+POINTED_LABEL = "Ini: {label}"
 
 # Tahap berpikir yang benar-benar terjadi (R.2). Kata bergilir di atasnya hanya hiasan.
 STAGE_ACTIVATE = "Membawa {app} ke depan"
@@ -134,8 +159,17 @@ def highlight_label(number: int, total: int | None, label: str, demo: bool) -> s
 
 def summary_text(summary: Summary, demo: bool) -> str:
     if not demo:
+        if summary.outcome is Outcome.CONFIRMED:
+            return (
+                f"Panduan selesai setelah {summary.reached} langkah. "
+                "Kamu yang memastikan hasilnya."
+            )
         if summary.completed:
-            return f"Panduan selesai setelah {summary.reached} langkah."
+            seen = f" Kaelo melihat: {summary.reason}" if summary.reason else ""
+            return f"Panduan berhasil setelah {summary.reached} langkah.{seen}"
+        if summary.outcome is Outcome.BLOCKED:
+            reason = f" {summary.reason}" if summary.reason else ""
+            return f"Panduan tertahan di langkah {summary.reached}.{reason}"
         return f"Panduan berhenti di langkah {summary.reached}."
     if summary.completed:
         return (
@@ -214,7 +248,9 @@ class WindowCoordinator(QObject):
         compact.expand_requested.connect(self._expand)
         compact.end_requested.connect(self._end_from_compact)
         compact.capture_requested.connect(self._capture)
-        compact.next_requested.connect(controller.next_step)
+        compact.next_requested.connect(self._next_or_confirm)
+        compact.not_found_requested.connect(controller.not_found)
+        compact.question_asked.connect(self._ask_question)
         compact.back_requested.connect(controller.previous_step)
         compact.restart_requested.connect(self._restart_or_recheck)
         compact.retry_requested.connect(controller.retry)
@@ -226,6 +262,11 @@ class WindowCoordinator(QObject):
         self.worker.finished.connect(controller.receive)
         self.worker.failed.connect(controller.fail)
         self.worker.retrying.connect(self._on_retrying)
+        self.worker.answered.connect(self._on_answer)
+        self.worker.answer_failed.connect(self._on_answer_failed)
+        controller.step_changed.connect(self._on_pointed)
+        self._question_conversation = None
+        self._last_pointed = None
         self.watcher.changed.connect(self._on_watch)
         self.bubble.clicked.connect(self._return_to_guide)
         self._refresh_consent_status()
@@ -386,8 +427,87 @@ class WindowCoordinator(QObject):
     def _restart_or_recheck(self) -> None:
         if self._demo:
             self._controller.restart()
+        elif self._controller.needs_confirmation:
+            self._controller.not_done()  # tombol Belum
         else:
             self._controller.recheck()
+
+    def _next_or_confirm(self) -> None:
+        if self._controller.needs_confirmation:
+            self._controller.confirm_done()  # tombol Ya, berhasil
+        else:
+            self._controller.next_step()
+
+    # Tanya Kaelo
+
+    def _ask_question(self, question: str) -> None:
+        controller = self._controller
+        self._question_conversation = self._main.session.current
+        target = controller.target
+        if target is None or not controller.is_active:
+            self._answer(ANSWER_NO_SESSION)
+            return
+        if self.worker.is_busy or controller.state is State.ANALYZING:
+            self._answer(ANSWER_BUSY)
+            return
+        result = self._capture_service.capture(target, self._kaelo_windows())
+        if isinstance(result, CaptureFailure):
+            self._answer(CAPTURE_PROBLEMS[result])
+            return
+        if not controller.use_request():
+            self._answer(ANSWER_LIMIT)
+            return
+        self._compact.set_usage(controller.requests_used, controller.requests_allowed)
+        image, size = encode_for_ai(result.image)
+        step = controller.step
+        request = QuestionRequest(
+            question=question,
+            goal=controller.goal,
+            app_name=target.process_name,
+            instruction=step.instruction if step else "",
+            recent=self._recent_exchanges(question),
+            image=image,
+            image_size=size,
+        )
+        if self.worker.ask(request):
+            self._compact.set_answering(True)
+        else:
+            self._answer(ANSWER_BUSY)
+
+    def _recent_exchanges(self, question: str) -> tuple[tuple[str, str], ...]:
+        """Dua tanya-jawab terakhir di percakapan ini, supaya pertanyaan lanjutan dimengerti."""
+        conversation = self._question_conversation
+        if conversation is None:
+            return ()
+        pairs: list[tuple[str, str]] = []
+        messages = conversation.messages
+        for first, second in zip(messages, messages[1:]):
+            if first.role is Role.USER and second.role is Role.KAELO and first.text != question:
+                pairs.append((first.text, second.text))
+        return tuple(pairs[-2:])
+
+    def _answer(self, text: str) -> None:
+        conversation = self._question_conversation
+        if conversation is not None:
+            self._main.session.add_reply(conversation, text)
+
+    def _on_answer(self, answer: Answer) -> None:
+        self._compact.set_answering(False)
+        self._answer(answer.text)
+        if answer.target is not None:
+            self._last_pointed = answer.target
+            self._controller.point_to(answer.target)
+
+    def _on_answer_failed(self, error: AIError) -> None:
+        self._compact.set_answering(False)
+        self._answer(error_text(error, self._controller.requests_allowed))
+
+    def _on_pointed(self) -> None:
+        """Jawaban menunjuk elemen lain: lingkaran pindah, pengawas perubahan mulai lagi."""
+        if self._controller.state is State.WAITING_FOR_USER:
+            self._show_highlight()
+            self.changes.disarm()
+            self._refresh_change_watch()
 
     def _kaelo_windows(self) -> list[int]:
         # Jendela Kaelo yang terlihat, termasuk highlight. Yang tersembunyi tidak terekam.
@@ -466,6 +586,11 @@ class WindowCoordinator(QObject):
         )
         if not controller.provider.is_demo:
             self._compact.set_thinking_stage(STAGE_WAIT_AI)
+        if self.worker.is_busy and self.worker.asking:
+            # Langkah lebih penting daripada jawaban yang masih ditunggu.
+            self.worker.cancel()
+            self._compact.set_answering(False)
+            self._answer(ANSWER_DROPPED)
         if not self.worker.request(request):
             controller.fail(AIError(ErrorKind.SERVER))
 
@@ -483,6 +608,8 @@ class WindowCoordinator(QObject):
             and controller.state is State.WAITING_FOR_USER
             and controller.auto_available
             and controller.step is not None
+            and not controller.needs_confirmation
+            and not controller.is_blocked
         )
         if watch and not self.changes.armed:
             self.changes.arm(self._sample_request)
@@ -627,7 +754,11 @@ class WindowCoordinator(QObject):
             self._show_compact()
             completion = controller.completion
             evidence = completion.verification if completion and not self._demo else ""
-            self._compact.show_completed(verified=not self._demo, evidence=evidence)
+            self._compact.show_completed(
+                verified=not self._demo,
+                evidence=evidence,
+                confirmed=controller.confirmed_by_user,
+            )
         elif state is State.ERROR:
             self._show_compact()
             error = controller.error
@@ -635,6 +766,7 @@ class WindowCoordinator(QObject):
                 limit = error.kind is ErrorKind.LIMIT
                 self._compact.show_error(error_text(error, controller.requests_allowed), limit)
         elif state is State.STOPPED:
+            self._compact.set_answering(False)
             self._compact_prepared = False
             summary = controller.summary
             if summary is not None:
@@ -647,7 +779,12 @@ class WindowCoordinator(QObject):
         if step is None:
             return
         self._compact.set_step(step.number, step.total, step.instruction, step.detail)
+        self._compact.set_verify(self._controller.needs_confirmation)
         self._show_highlight()
+        if self._controller.needs_confirmation:
+            self._compact.show_notice(VERIFY_NOTICE)
+        elif self._controller.stuck:
+            self._compact.show_notice(STUCK_NOTICE)
 
     def _show_compact(self) -> None:
         if self._collapsed:
@@ -665,9 +802,14 @@ class WindowCoordinator(QObject):
             self._overlay.clear_highlight()
             return
         box = step.guidance.target
-        if box is None or step.guidance.status in (Status.BLOCKED, Status.UNCERTAIN):
+        if step.guidance.status is Status.BLOCKED:
             self._overlay.clear_highlight()
-            self._compact.show_notice(NO_TARGET_NOTICE)
+            self._compact.show_notice(BLOCKED_NOTICE)
+            return
+        if box is None or step.guidance.status is Status.UNCERTAIN:
+            self._overlay.clear_highlight()
+            if not self._controller.needs_confirmation:
+                self._compact.show_notice(NO_TARGET_NOTICE)
             return
         state = self._windows.inspect(target)
         if state.problem in NO_HIGHLIGHT or state.rect.isEmpty():
@@ -685,9 +827,15 @@ class WindowCoordinator(QObject):
         physical = bbox_to_physical(box.bbox, state.rect)
         rect = physical_to_logical(physical, state.screen_origin, state.scale)
         label = highlight_label(step.number, step.total, box.label, self._demo)
+        if box.label and step.guidance.target is not None and self._pointed(box):
+            label = POINTED_LABEL.format(label=box.label)
         if not self._overlay.show_highlight(rect, label):
             self._controller.pause()
             self._compact.show_notice(HIGHLIGHT_FAILED)
+
+    def _pointed(self, box: object) -> bool:
+        """Lingkaran sekarang hasil Tanya Kaelo, bukan kotak langkah asli."""
+        return self._last_pointed is box
 
     def _show_main(self) -> None:
         self._main.reveal()

@@ -39,7 +39,7 @@ python -m pytest
 python -m pip check
 ```
 
-Hasil yang benar: `1176 passed` dan `No broken requirements found.`
+Hasil yang benar: `1196 passed` dan `No broken requirements found.`
 
 Uji jendela asli dan matriks resolusi dijelaskan di [docs/TESTING.md](docs/TESTING.md).
 
@@ -76,6 +76,8 @@ Dengan Gemini, **ketik tujuanmu di chat**, misalnya "Gimana cara pause lagu di S
 - Kalau aplikasinya belum dibuka, Kaelo memintamu membukanya dan mulai sendiri begitu jendelanya muncul (paling lama 90 detik).
 - Pengelola password dan layar keamanan Windows tidak pernah dilihat.
 - Selama berpikir, compact menampilkan kata yang bergilir dan tahap yang sedang terjadi, misalnya "Menunggu jawaban Gemini".
+- **Tanya Kaelo** di kotak bawah compact, misalnya "tombolnya yang mana?". Kaelo melihat jendela yang sama, menjawab singkat, dan memindah lingkaran ke elemen yang dimaksud. Tidak menemukan tombolnya? Tekan **Tidak ketemu**.
+- Saat Kaelo belum bisa memastikan hasilnya, ia bertanya. Jawab **Ya, berhasil** atau **Belum**.
 - **Klik saja di aplikasinya.** Kaelo memeriksa jendelanya sekali per detik di komputer ini dan memberi langkah berikutnya sendiri setelah tampilannya berubah. Kalau Kaelo diam, tekan **Sudah kuklik**. Bisa dimatikan di Pengaturan.
 
 Kaelo membawa jendela pilihanmu ke depan dan melingkari tombolnya. Kalau kamu pindah ke aplikasi lain, lingkarannya hilang dan Kaelo mengecil menjadi bola kecil. Klik bolanya untuk kembali. Lingkaran ikut bergeser saat jendelanya dipindah.

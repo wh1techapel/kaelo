@@ -17,8 +17,13 @@ from PySide6.QtCore import QBuffer, QByteArray, QIODevice, Qt
 from PySide6.QtGui import QImage
 
 from kaelo.ai.guidance import MAX_INSTRUCTION, GuidanceResult, Status, Target
-from kaelo.ai.prompts import SYSTEM_INSTRUCTION, build_context
-from kaelo.ai.provider import AIError, ErrorKind, GuidanceRequest
+from kaelo.ai.prompts import (
+    QUESTION_INSTRUCTION,
+    SYSTEM_INSTRUCTION,
+    build_context,
+    build_question_context,
+)
+from kaelo.ai.provider import AIError, Answer, ErrorKind, GuidanceRequest, QuestionRequest
 
 logger = logging.getLogger("kaelo")
 
@@ -52,6 +57,21 @@ class GeminiStep(BaseModel):
 
 
 RESPONSE_SCHEMA = GeminiStep.model_json_schema()
+MAX_ANSWER = 300
+
+
+class GeminiAnswer(BaseModel):
+    """Skema jawaban Tanya Kaelo."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    answer: str
+    target_label: str = ""
+    box_2d: list[Coordinate] = Field(default_factory=list, max_length=4)
+    confidence: float = Field(default=0.0, ge=0.0, le=1.0)
+
+
+ANSWER_SCHEMA = GeminiAnswer.model_json_schema()
 
 
 def encode_for_ai(image: QImage) -> tuple[bytes, tuple[int, int]]:
@@ -95,7 +115,14 @@ def to_guidance(step: GeminiStep, number: int) -> GuidanceResult:
         raise AIError(ErrorKind.INVALID) from error
 
 
-def _target(step: GeminiStep) -> Target | None:
+def to_answer(reply: GeminiAnswer) -> Answer:
+    text = _clip(reply.answer, MAX_ANSWER)
+    if not text:
+        raise AIError(ErrorKind.INVALID)
+    return Answer(text, _target(reply))
+
+
+def _target(step: "GeminiStep | GeminiAnswer") -> Target | None:
     if len(step.box_2d) != 4:
         return None
     top, left, bottom, right = step.box_2d
@@ -161,19 +188,45 @@ class GeminiProvider:
         self._client = client
 
     def analyze(self, request: GuidanceRequest) -> GuidanceResult:
+        text, elapsed = self._generate(
+            request, build_context(request), SYSTEM_INSTRUCTION, RESPONSE_SCHEMA
+        )
+        try:
+            step = GeminiStep.model_validate_json(text)
+        except ValidationError as error:
+            logger.warning("Gemini: jawaban tidak sesuai skema setelah %.0f ms", elapsed)
+            raise AIError(ErrorKind.INVALID) from error
+        result = to_guidance(step, request.step_number)
+        # Hanya status dan durasi. Instruksi dan isi gambar tidak masuk log (NFR-02).
+        logger.info("Gemini: %s dalam %.0f ms", result.status, elapsed)
+        return result
+
+    def answer(self, request: QuestionRequest) -> Answer:
+        """Tanya Kaelo. Pertanyaan dan jawabannya tidak masuk log."""
+        text, elapsed = self._generate(
+            request, build_question_context(request), QUESTION_INSTRUCTION, ANSWER_SCHEMA
+        )
+        try:
+            reply = GeminiAnswer.model_validate_json(text)
+        except ValidationError as error:
+            raise AIError(ErrorKind.INVALID) from error
+        result = to_answer(reply)
+        logger.info("Gemini: jawaban dalam %.0f ms", elapsed)
+        return result
+
+    def _generate(
+        self, request: object, context: str, system: str, schema: dict
+    ) -> tuple[str, float]:
         from google.genai import types
 
         thinking = (
             types.ThinkingConfig(thinking_level=self.thinking_level) if self.thinking_level else None
         )
-        contents = [
-            self._image_part(request),
-            types.Part.from_text(text=build_context(request)),
-        ]
+        contents = [self._image_part(request), types.Part.from_text(text=context)]
         config = types.GenerateContentConfig(
-            system_instruction=SYSTEM_INSTRUCTION,
+            system_instruction=system,
             response_mime_type="application/json",
-            response_json_schema=RESPONSE_SCHEMA,
+            response_json_schema=schema,
             temperature=TEMPERATURE,
             max_output_tokens=MAX_OUTPUT_TOKENS,
             thinking_config=thinking,
@@ -196,18 +249,9 @@ class GeminiProvider:
                 raise AIError(kind) from error
 
         elapsed = (time.perf_counter() - started) * 1000
-        text = _response_text(response)
-        try:
-            step = GeminiStep.model_validate_json(text)
-        except ValidationError as error:
-            logger.warning("Gemini: jawaban tidak sesuai skema setelah %.0f ms", elapsed)
-            raise AIError(ErrorKind.INVALID) from error
-        result = to_guidance(step, request.step_number)
-        # Hanya status dan durasi. Instruksi dan isi gambar tidak masuk log (NFR-02).
-        logger.info("Gemini: %s dalam %.0f ms", result.status, elapsed)
-        return result
+        return _response_text(response), elapsed
 
-    def _image_part(self, request: GuidanceRequest) -> object:
+    def _image_part(self, request: "GuidanceRequest | QuestionRequest") -> object:
         from google.genai import types
 
         part = types.Part.from_bytes(data=request.image, mime_type=request.image_mime)

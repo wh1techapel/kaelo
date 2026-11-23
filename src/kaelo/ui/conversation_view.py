@@ -10,6 +10,7 @@ from kaelo.ui.widgets import ContentScroll, OrbAvatar, TextLabel
 READING_WIDTH = 720  # sekitar 75 karakter per baris
 FOLLOW_TOLERANCE = 4
 SIMULATED_NAME = "Kaelo (simulasi)"
+AI_NAME = "Kaelo"  # jawaban dari AI sungguhan (Gemini), bukan teks tetap
 
 
 class ConversationView(ContentScroll):
@@ -18,6 +19,7 @@ class ConversationView(ContentScroll):
         super().__init__("Percakapan dengan Kaelo", parent)
         self._follow = True
         self._texts: list[str] = []
+        self.speaker = SIMULATED_NAME
 
         page = QWidget()
         outer = QHBoxLayout(page)
@@ -98,9 +100,9 @@ class ConversationView(ContentScroll):
         body = QVBoxLayout()
         body.setSpacing(Space.XS)
         line.addLayout(body, 1)
-        body.addWidget(TextLabel(SIMULATED_NAME, "eyebrow"))
+        body.addWidget(TextLabel(self.speaker, "eyebrow"))
         label = TextLabel(text)
-        label.setAccessibleName(f"{SIMULATED_NAME}: {text}")
+        label.setAccessibleName(f"{self.speaker}: {text}")
         body.addWidget(label)
 
     def _scroll_to_end(self) -> None:

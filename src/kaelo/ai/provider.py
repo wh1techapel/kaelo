@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Protocol
 
-from kaelo.ai.guidance import GuidanceResult
+from kaelo.ai.guidance import GuidanceResult, Target
 
 
 class Feedback(StrEnum):
@@ -14,6 +14,8 @@ class Feedback(StrEnum):
     CLICKED = "clicked"  # pengguna bilang sudah klik
     RECHECK = "recheck"  # lihat lagi tanpa klaim sudah klik
     CHANGED = "changed"  # CP7: tampilan berubah setelah ada input, kemungkinan sudah klik
+    NOT_DONE = "not_done"  # CP8: pengguna bilang tujuan belum tercapai
+    NOT_FOUND = "not_found"  # CP8: pengguna tidak menemukan elemen yang ditunjuk
     BACK = "back"  # hanya mock: kembali ke langkah sebelumnya
 
 
@@ -30,6 +32,26 @@ class GuidanceRequest:
     image: bytes = b""
     image_size: tuple[int, int] = (0, 0)
     image_mime: str = "image/jpeg"
+
+
+@dataclass(frozen=True)
+class QuestionRequest:
+    """Tanya Kaelo: pertanyaan pengguna tentang layar, bersama langkah yang sedang dipandu."""
+
+    question: str
+    goal: str
+    app_name: str
+    instruction: str = ""
+    recent: tuple[tuple[str, str], ...] = ()  # (pertanyaan, jawaban) sebelumnya, paling 2
+    image: bytes = b""
+    image_size: tuple[int, int] = (0, 0)
+    image_mime: str = "image/jpeg"
+
+
+@dataclass(frozen=True)
+class Answer:
+    text: str
+    target: Target | None = None  # bila pertanyaannya soal letak: yang ditunjuk
 
 
 class ErrorKind(StrEnum):
@@ -62,3 +84,9 @@ class AIProvider(Protocol):
     label: str
 
     def analyze(self, request: GuidanceRequest) -> GuidanceResult: ...
+
+
+class QuestionProvider(Protocol):
+    """Provider yang bisa menjawab pertanyaan (Gemini). Mock tidak."""
+
+    def answer(self, request: QuestionRequest) -> Answer: ...

@@ -88,6 +88,9 @@ Sejak CP4 compact adalah mini beranda (arah A, dipilih pemilik). Menggantikan de
 
 - CP7: saat Kaelo mengawasi perubahan, di atas tombol tertulis "Klik saja di {aplikasi}. Kaelo lanjut sendiri." (caption) dan Sudah kuklik turun menjadi `SECONDARY`. Tidak ada `PRIMARY` saat itu: aksi utamanya klik di aplikasi. Hint dan tombol tidak pernah menghapus pemberitahuan di baris status.
 
+- Tanya Kaelo (mode AI): jawaban berlabel "Kaelo". Saat menunggu jawaban, indikator berpikir kecil tampil di area langkah dengan tahap "Melihat jendela untuk menjawab", dan kotak tanya nonaktif.
+- CP8: langkah `verify` memakai **Ya, berhasil** (`PRIMARY`) dan **Belum** (`GHOST`). **Tidak ketemu** (`GHOST`) ada di baris tombol langkah AI biasa.
+
 ## Indikator berpikir (R.2)
 
 - Menggantikan instruksi selama Kaelo berpikir, supaya instruksi lama tidak terbaca seolah masih berlaku.

@@ -34,10 +34,10 @@ from PySide6.QtGui import (
 from PySide6.QtWidgets import QHBoxLayout, QPushButton, QVBoxLayout, QWidget
 
 from kaelo.screen.capture import Snapshot
-from kaelo.tutor.demo_replies import STEP_QUESTION_AI, STEP_QUESTION_REPLY, DemoResponder
+from kaelo.tutor.demo_replies import STEP_QUESTION_REPLY, DemoResponder
 from kaelo.tutor.session import Conversation, ConversationSession, Message, Role
 from kaelo.ui.composer import Composer
-from kaelo.ui.conversation_view import SIMULATED_NAME, ConversationView
+from kaelo.ui.conversation_view import AI_NAME, SIMULATED_NAME, ConversationView
 from kaelo.ui.main_layout import MESSAGE_CLEARANCE
 from kaelo.ui.orb_motion import Mood
 from kaelo.ui.orb_painter import OrbShape
@@ -95,6 +95,16 @@ COMPLETED_AI_DETAIL = "Kaelo melihat tujuanmu sudah tercapai. Periksa juga hasil
 CLICKED = "Sudah kuklik"
 CLICKED_HELP = "Kaelo melihat jendelamu lagi dan memberi langkah berikutnya."
 CLICKED_HELP_AUTO = "Cadangan: tekan bila Kaelo belum lanjut sendiri setelah kamu klik."
+# CP8: AI belum yakin tujuan tercapai, pengguna yang memastikan.
+CONFIRM_YES = "Ya, berhasil"
+CONFIRM_YES_HELP = "Tujuanmu sudah tercapai. Panduan selesai."
+CONFIRM_NO = "Belum"
+CONFIRM_NO_HELP = "Kaelo melihat lagi dan mencari langkah perbaikan."
+NOT_FOUND = "Tidak ketemu"
+NOT_FOUND_HELP = "Kaelo mencari cara lain untuk menunjukkan elemen ini."
+COMPLETED_CONFIRMED_DETAIL = "Kamu yang memastikan tujuanmu sudah tercapai."
+# Tanya Kaelo: tahap saat menjawab
+ANSWER_STAGE = "Melihat jendela untuk menjawab"
 # CP7: Kaelo mendeteksi klik lewat perubahan tampilan. Satu kalimat yang bisa langsung diikuti.
 AUTO_HINT = "Klik saja di {app}. Kaelo lanjut sendiri."
 RECHECK = "Periksa lagi"
@@ -182,6 +192,8 @@ class CompactWindow(QWidget):
     back_requested = Signal()
     restart_requested = Signal()
     retry_requested = Signal()
+    question_asked = Signal(str)  # Tanya Kaelo dengan AI. Tanpa AI, DemoResponder menjawab
+    not_found_requested = Signal()
 
     def __init__(self, session: ConversationSession, responder: DemoResponder) -> None:
         super().__init__(None, WINDOW_FLAGS)
@@ -203,6 +215,8 @@ class CompactWindow(QWidget):
         self._sending = False
         self._watching = ""
         self._auto_app = ""  # CP7: aplikasi yang diawasi perubahannya, kosong bila tidak
+        self._verify = False  # CP8: menunggu jawaban Ya atau Belum
+        self._answering = False  # Tanya Kaelo sedang menunggu jawaban AI
         self.demo_button: QPushButton | None = None
 
         self.setWindowTitle("Kaelo")
@@ -247,6 +261,8 @@ class CompactWindow(QWidget):
         """AI: Sudah kuklik dan Periksa lagi. Demo: Lanjut, Kembali, Ulangi."""
         self._ai = ai
         self._can_go_back = can_go_back
+        # Mode AI: jawaban Tanya Kaelo dari Gemini, jadi tidak lagi berlabel simulasi.
+        self.conversation.speaker = AI_NAME if ai else SIMULATED_NAME
         self.usage_label.setVisible(False)
         self._refresh_privacy()
         self._refresh_state()
@@ -265,6 +281,26 @@ class CompactWindow(QWidget):
         self._auto_app = app
         # Hanya bagian otomatis: pemberitahuan di baris status tidak boleh ikut terhapus.
         self._refresh_auto()
+
+    def set_verify(self, verify: bool) -> None:
+        """CP8: tombol menjadi Ya, berhasil dan Belum."""
+        if verify == self._verify:
+            return
+        self._verify = verify
+        self._refresh_state()
+
+    def set_answering(self, answering: bool) -> None:
+        """Tanya Kaelo: AI sedang melihat jendela untuk menjawab pertanyaanmu."""
+        if answering == self._answering:
+            return
+        self._answering = answering
+        self.composer.set_busy(answering or self.responder.is_busy)
+        if answering:
+            self.answer_thinking.start(ANSWER_STAGE)
+            self.orb.set_mood(Mood.THINKING)
+        else:
+            self.answer_thinking.stop()
+            self.orb.set_mood(Mood.HAPPY)
 
     def set_thinking_stage(self, stage: str) -> None:
         """Tahap yang sedang terjadi saat Kaelo berpikir, misalnya "Melihat jendela Spotify"."""
@@ -312,8 +348,14 @@ class CompactWindow(QWidget):
         self.status_label.show()
         self._announce(text)
 
-    def show_completed(self, *, verified: bool = False, evidence: str = "") -> None:
-        """`verified`: AI melihat buktinya. Tanpa itu (demo) Kaelo tidak mengaku berhasil."""
+    def show_completed(
+        self, *, verified: bool = False, evidence: str = "", confirmed: bool = False
+    ) -> None:
+        """`verified`: AI melihat buktinya. `confirmed`: pengguna yang memastikan (CP8).
+        Tanpa keduanya (demo) Kaelo tidak mengaku berhasil."""
+        if confirmed:
+            verified, evidence = True, COMPLETED_CONFIRMED_DETAIL
+        self._verify = False
         self._completed = True
         self._paused = False
         self._error = ""
@@ -506,10 +548,14 @@ class CompactWindow(QWidget):
         nav.setSpacing(Space.XS)
         self.back_button = create_button("Kembali", ButtonVariant.GHOST)
         self.restart_button = create_button("Ulangi", ButtonVariant.GHOST)
+        self.not_found_button = create_button(NOT_FOUND, ButtonVariant.GHOST)
+        self.not_found_button.setAccessibleDescription(NOT_FOUND_HELP)
+        self.not_found_button.hide()
         self.restart_button.setAccessibleDescription("Mulai lagi dari langkah 1.")
         self.next_button = create_button("Lanjut", ButtonVariant.PRIMARY)
         nav.addWidget(self.back_button)
         nav.addWidget(self.restart_button)
+        nav.addWidget(self.not_found_button)
         nav.addStretch()
         nav.addWidget(self.next_button)
         self._nav.hide()
@@ -519,6 +565,7 @@ class CompactWindow(QWidget):
         self.usage_label = TextLabel("", "caption")
         self.usage_label.hide()
 
+        self.answer_thinking = ThinkingIndicator()
         self.snapshot = SnapshotPanel()
         self.snapshot.capture_requested.connect(self.capture_requested)
         self.snapshot.hide()
@@ -531,6 +578,7 @@ class CompactWindow(QWidget):
         column.addWidget(self._nav)
         column.addWidget(self.status_label)
         column.addWidget(self.usage_label)
+        column.addWidget(self.answer_thinking)
         column.addWidget(self.snapshot)
         return lead
 
@@ -555,6 +603,7 @@ class CompactWindow(QWidget):
         self.back_button.clicked.connect(self.back_requested)
         self.restart_button.clicked.connect(self.restart_requested)
         self.why_button.clicked.connect(self._toggle_detail)
+        self.not_found_button.clicked.connect(self.not_found_requested)
 
         self.session.current_changed.connect(self._show_last_exchange)
         self.session.message_added.connect(self._on_message_added)
@@ -570,7 +619,7 @@ class CompactWindow(QWidget):
     # Aksi dan state
 
     def _send(self, text: str) -> None:
-        if self.responder.is_busy:
+        if self.responder.is_busy or self._answering:
             return
         self._sending = True
         try:
@@ -580,7 +629,10 @@ class CompactWindow(QWidget):
         if conversation is None:
             return
         self.composer.clear()
-        self.responder.respond(conversation, STEP_QUESTION_AI if self._ai else STEP_QUESTION_REPLY)
+        if self._ai:
+            self.question_asked.emit(text)  # coordinator bertanya ke AI lalu menjawab di sini
+        else:
+            self.responder.respond(conversation, STEP_QUESTION_REPLY)
         self.composer.edit.setFocus()
 
     def _request_pause_or_resume(self) -> None:
@@ -603,6 +655,7 @@ class CompactWindow(QWidget):
         stepping = self._has_step and not self._completed and not failed
         paused = stepping and self._paused and not busy
         last = stepping and self._total is not None and self._number >= self._total
+        verify = self._verify and stepping
 
         self.pause_button.setText("Lanjutkan" if paused else "Jeda")
         self.pause_button.setEnabled(stepping and not busy)
@@ -617,6 +670,9 @@ class CompactWindow(QWidget):
         elif self._completed:
             self.next_button.setText("Selesai")
             self.next_button.setAccessibleDescription(FINISH_HELP)
+        elif self._ai and verify:
+            self.next_button.setText(CONFIRM_YES)
+            self.next_button.setAccessibleDescription(CONFIRM_YES_HELP)
         elif self._ai:
             self.next_button.setText(CLICKED)
             self.next_button.setAccessibleDescription(CLICKED_HELP_AUTO if auto else CLICKED_HELP)
@@ -625,10 +681,16 @@ class CompactWindow(QWidget):
             self.next_button.setAccessibleDescription(LAST_HELP if last else NEXT_HELP)
         self.next_button.setEnabled(not busy)
 
-        self.restart_button.setText(RECHECK if self._ai else "Ulangi")
-        self.restart_button.setAccessibleDescription(
-            RECHECK_HELP if self._ai else "Mulai lagi dari langkah 1."
-        )
+        if verify:
+            self.restart_button.setText(CONFIRM_NO)
+            self.restart_button.setAccessibleDescription(CONFIRM_NO_HELP)
+        else:
+            self.restart_button.setText(RECHECK if self._ai else "Ulangi")
+            self.restart_button.setAccessibleDescription(
+                RECHECK_HELP if self._ai else "Mulai lagi dari langkah 1."
+            )
+        self.not_found_button.setVisible(self._ai and stepping and not verify)
+        self.not_found_button.setEnabled(not busy)
         self.restart_button.setVisible(not failed)
         self.restart_button.setEnabled(not busy)
         self.back_button.setVisible(self._can_go_back and not failed)
@@ -685,7 +747,7 @@ class CompactWindow(QWidget):
             return
         self.conversation.add_message(message)
         if message.role is Role.KAELO:
-            self._announce(f"{SIMULATED_NAME}: {message.text}")
+            self._announce(f"{self.conversation.speaker}: {message.text}")
 
     def _refresh_auto(self) -> bool:
         """CP7: saat Kaelo lanjut sendiri, Sudah kuklik hanya cadangan, bukan aksi utama."""
@@ -693,14 +755,17 @@ class CompactWindow(QWidget):
         busy = self._analyzing
         stepping = self._has_step and not self._completed and not failed
         paused = stepping and self._paused and not busy
-        auto = bool(self._auto_app) and self._ai and stepping and not busy and not paused
+        auto = (
+            bool(self._auto_app) and self._ai and stepping and not busy and not paused
+            and not self._verify
+        )
         set_variant(
             self.next_button,
             ButtonVariant.SECONDARY if paused or auto else ButtonVariant.PRIMARY,
         )
         self.auto_hint.setText(AUTO_HINT.format(app=self._auto_app) if auto else "")
         self.auto_hint.setVisible(auto)
-        if self._ai and stepping:
+        if self._ai and stepping and not self._verify:
             self.next_button.setAccessibleDescription(CLICKED_HELP_AUTO if auto else CLICKED_HELP)
         return auto
 
