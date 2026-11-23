@@ -25,6 +25,9 @@ from kaelo.screen.windows import TargetWindow
 logger = logging.getLogger("kaelo")
 
 HISTORY_LENGTH = 5
+# CP7: berapa kali Kaelo boleh meminta langkah sendiri karena tampilan berubah, untuk satu
+# instruksi yang sama. Sesudahnya menunggu Sudah kuklik atau Periksa lagi (pilihan pemilik).
+AUTO_PER_STEP = 1
 
 
 class State(StrEnum):
@@ -101,6 +104,8 @@ class GuidanceController(QObject):
         self._pending: tuple[Feedback, int] = (Feedback.START, 1)
         self._used = 0
         self._allowed = max_requests
+        self._auto_used = 0
+        self._auto_instruction = ""
         self._error: AIError | None = None
         self._completion: GuidanceResult | None = None
         self._summary: Summary | None = None
@@ -153,6 +158,11 @@ class GuidanceController(QObject):
         return self._completion if self._state is State.COMPLETED else None
 
     @property
+    def auto_available(self) -> bool:
+        """Masih boleh lanjut sendiri untuk instruksi ini. Demo tidak pernah lanjut sendiri."""
+        return not self.provider.is_demo and self._auto_used < AUTO_PER_STEP
+
+    @property
     def requests_used(self) -> int:
         return self._used
 
@@ -182,6 +192,8 @@ class GuidanceController(QObject):
         self._guidance = None
         self._history.clear()
         self._used = 0
+        self._auto_used = 0
+        self._auto_instruction = ""
         self._allowed = self._max_requests
         return self._ask(Feedback.START, 1)
 
@@ -206,6 +218,13 @@ class GuidanceController(QObject):
         if self._state not in STEPPING_STATES:
             return False
         return self._ask(Feedback.CLICKED, self._number + 1)
+
+    def auto_next(self) -> bool:
+        """Tampilan berubah setelah pengguna memakai mouse atau keyboard (CP7)."""
+        if self._state is not State.WAITING_FOR_USER or not self.auto_available:
+            return False
+        self._auto_used += 1
+        return self._ask(Feedback.CHANGED, self._number + 1)
 
     def recheck(self) -> bool:
         """Lihat lagi langkah yang sama, misalnya karena kotaknya meleset."""
@@ -249,6 +268,12 @@ class GuidanceController(QObject):
             return self._move_to(State.COMPLETED)
         self._number = number
         self._guidance = result
+        instruction = " ".join(result.instruction.casefold().split())
+        if instruction != self._auto_instruction:
+            # Instruksi baru: jatah lanjut sendiri dipulihkan. Instruksi yang sama diulang
+            # (misalnya karena yang terlihat hanya hover) tidak memulihkannya.
+            self._auto_instruction = instruction
+            self._auto_used = 0
         if feedback is not Feedback.RECHECK or not self._history:
             self._history.append(result.instruction)
             del self._history[:-HISTORY_LENGTH]

@@ -84,6 +84,10 @@ class WindowSystem(Protocol):
 
     def activate(self, target: TargetWindow) -> bool: ...
 
+    def idle_ms(self) -> int: ...
+
+    def window_rect(self, handle: int) -> QRect: ...
+
 
 # Win32
 
@@ -146,6 +150,14 @@ _PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
 _MONITOR_DEFAULTTONULL = 0
 _SW_RESTORE = 9
 _MDT_EFFECTIVE_DPI = 0
+
+
+class _LastInputInfo(ctypes.Structure):
+    _fields_ = [("cbSize", wintypes.UINT), ("dwTime", wintypes.DWORD)]
+
+
+_user32.GetLastInputInfo.argtypes = (ctypes.POINTER(_LastInputInfo),)
+_kernel32.GetTickCount.restype = wintypes.DWORD
 
 
 class _MonitorInfo(ctypes.Structure):
@@ -230,6 +242,21 @@ class Win32Windows:
         """Proses pemilik jendela yang sedang dipakai pengguna. 0 jika tidak ada."""
         handle = _user32.GetForegroundWindow()
         return _process_id(handle) if handle else 0
+
+    def idle_ms(self) -> int:
+        """Milidetik sejak input terakhir pengguna di sesi Windows ini (CP7).
+
+        Hanya waktunya. Tidak ada isi, tombol, atau posisi, dan tidak memakai hook. Dipakai
+        untuk membedakan tampilan yang berubah karena pengguna dari animasi saat diam.
+        """
+        info = _LastInputInfo(ctypes.sizeof(_LastInputInfo), 0)
+        if not _user32.GetLastInputInfo(ctypes.byref(info)):
+            return 0  # tidak diketahui: anggap baru saja ada input, deteksi tetap berjalan
+        return (_kernel32.GetTickCount() - info.dwTime) & 0xFFFFFFFF  # tahan wrap 49 hari
+
+    def window_rect(self, handle: int) -> QRect:
+        """Posisi jendela dalam piksel fisik. Dipakai untuk menutup jendela Kaelo sendiri."""
+        return _frame_rect(handle)
 
     def activate(self, target: TargetWindow) -> bool:
         """Bawa jendela target ke depan, seperti pengguna mengkliknya di taskbar.

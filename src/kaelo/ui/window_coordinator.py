@@ -13,6 +13,9 @@ Aturan lifecycle (docs/CP2-R.md):
 - CP6: sebelum melihat, Kaelo membawa jendela target ke depan. Selama sesi, TargetWatcher
   memantau jendela itu: highlight ikut bergeser, dan saat pengguna pindah ke aplikasi lain
   highlight disembunyikan dan compact mengecil menjadi bola Kaelo.
+- CP7: selama menunggu klik, ChangeWatcher memotret kecil jendela target sekali per detik
+  (hanya di memori). Bila tampilan berubah stabil setelah ada input, Kaelo meminta langkah
+  berikutnya sendiri, paling banyak sekali per instruksi. Sudah kuklik tetap jadi cadangan.
 - R.4 (mode otomatis): tujuan yang diketik di chat langsung memulai panduan. Aplikasinya
   ditebak dari tujuan (tutor/app_match.py). Izin cukup sekali bila `consent_store` mengingat,
   lalu dialog hanya muncul untuk memilih aplikasi saat Kaelo tidak yakin.
@@ -22,15 +25,16 @@ from functools import partial
 
 from collections.abc import Callable
 
-from PySide6.QtCore import QObject, Qt, QTimer
+from PySide6.QtCore import QObject, QRect, Qt, QTimer
 from PySide6.QtWidgets import QApplication
 
 from kaelo.ai.gemini_provider import encode_for_ai
 from kaelo.ai.guidance import Status
-from kaelo.ai.provider import AIError, ErrorKind, GuidanceRequest
+from kaelo.ai.provider import AIError, ErrorKind, Feedback, GuidanceRequest
 from kaelo.ai.worker import GuidanceWorker
 from kaelo.screen.apps import app_display_name, is_private_app
 from kaelo.screen.capture import CaptureFailure, CaptureService
+from kaelo.screen.change_watcher import ChangeWatcher, SampleRequest
 from kaelo.screen.coordinates import bbox_to_physical, physical_to_logical
 from kaelo.screen.watcher import Presence, TargetWatcher
 from kaelo.screen.windows import Problem, WindowState, WindowSystem
@@ -79,6 +83,7 @@ STAGE_LOOK = "Melihat jendela {app}"
 STAGE_WAIT_AI = "Menunggu jawaban Gemini"
 STAGE_DEMO = "Menyiapkan langkah contoh"
 STAGE_RETRY = "Gemini sedang sibuk, mencoba sekali lagi"
+STAGE_CHANGED = "Melihat perubahan di {app}"
 
 # Mode otomatis (R.4): jawaban singkat di chat, supaya pengguna tahu apa yang terjadi.
 AUTO_START = "Oke, aku lihat {app} dan tunjukkan langkah pertamanya."
@@ -170,6 +175,8 @@ class WindowCoordinator(QObject):
         self._demo = provider.is_demo
         self.worker = GuidanceWorker(provider, self)
         self.watcher = TargetWatcher(windows, parent=self)
+        self.changes = ChangeWatcher(windows, capture.grabber, parent=self)
+        self._auto_advance = not self._demo
         self.bubble = KaeloBubble()
         self._collapsed = False
         self._capture_token = 0  # gambar yang ditunda; token lama berarti sudah basi
@@ -198,6 +205,8 @@ class WindowCoordinator(QObject):
         main.guide_requested.connect(self._guide)
         main.goal_submitted.connect(self._on_goal)
         main.consent_revoke_requested.connect(self._revoke_consent)
+        main.auto_advance_toggled.connect(self.set_auto_advance)
+        self.changes.changed.connect(self._on_screen_changed)
         main.end_guidance_requested.connect(controller.stop)
         main.close_requested.connect(self.shutdown)
         compact.pause_requested.connect(controller.pause)
@@ -227,6 +236,7 @@ class WindowCoordinator(QObject):
             return
         self._left = True
         self._wait_timer.stop()
+        self.changes.disarm()
         self.worker.cancel()
         self.watcher.stop()
         self._controller.stop()
@@ -403,9 +413,13 @@ class WindowCoordinator(QObject):
         if target is None or self._left:
             return
         app = app_display_name(target.process_name)
-        self._compact.set_thinking_stage(
-            STAGE_ACTIVATE.format(app=app) if controller.provider.needs_image else STAGE_DEMO
-        )
+        if not controller.provider.needs_image:
+            stage = STAGE_DEMO
+        elif controller.pending[0] is Feedback.CHANGED:
+            stage = STAGE_CHANGED  # aplikasinya sudah di depan: pengguna baru saja memakainya
+        else:
+            stage = STAGE_ACTIVATE
+        self._compact.set_thinking_stage(stage.format(app=app))
         self._windows.activate(target)
         self.watcher.watch(target)
         if controller.provider.needs_image:
@@ -454,6 +468,67 @@ class WindowCoordinator(QObject):
             self._compact.set_thinking_stage(STAGE_WAIT_AI)
         if not self.worker.request(request):
             controller.fail(AIError(ErrorKind.SERVER))
+
+    # Lanjut sendiri setelah klik (CP7)
+
+    def set_auto_advance(self, enabled: bool) -> None:
+        self._auto_advance = enabled and not self._demo
+        self._refresh_change_watch()
+
+    def _refresh_change_watch(self) -> None:
+        controller = self._controller
+        watch = (
+            self._auto_advance
+            and not self._left
+            and controller.state is State.WAITING_FOR_USER
+            and controller.auto_available
+            and controller.step is not None
+        )
+        if watch and not self.changes.armed:
+            self.changes.arm(self._sample_request)
+        elif not watch and self.changes.armed:
+            self.changes.disarm()
+        target = controller.target
+        app = app_display_name(target.process_name) if target is not None else ""
+        self._compact.set_auto_watch(app if watch else "")
+
+    def _sample_request(self) -> SampleRequest | None:
+        """Apa yang boleh dipotret sekarang. None: pengguna di aplikasi lain.
+
+        Saat pengguna di jendela Kaelo pun tetap boleh, selama jendela target terlihat utuh:
+        begitu langkah tampil, compact sering yang aktif, dan gambar awal harus diambil
+        sebelum pengguna mengklik aplikasinya.
+        """
+        controller = self._controller
+        if controller.target is None or self.watcher.presence not in (
+            Presence.TARGET,
+            Presence.KAELO,
+        ):
+            return None
+        state = self.watcher.state
+        if state.problem is not None or state.rect.isEmpty():
+            return None
+        rect = state.rect
+        # Lingkaran tidak ditutup: ia diam selama menunggu, dan perubahan hasil klik sering
+        # muncul tepat di sekitarnya ("Tersimpan" di bawah tombol Simpan). Compact dan bola
+        # Kaelo ditutup karena bisa bergerak.
+        masks = []
+        for widget in (self._compact, self.bubble):
+            if widget.isVisible():
+                area = self._windows.window_rect(int(widget.winId())).intersected(rect)
+                if not area.isEmpty():
+                    masks.append(area.translated(-rect.topLeft()))
+        focus = None
+        step = controller.step
+        if step is not None and step.guidance.target is not None:
+            local = QRect(0, 0, rect.width(), rect.height())
+            focus = bbox_to_physical(step.guidance.target.bbox, local)
+        return SampleRequest(QRect(rect), tuple(masks), focus)
+
+    def _on_screen_changed(self) -> None:
+        if self._left or self._controller.state is not State.WAITING_FOR_USER:
+            return
+        self._controller.auto_next()
 
     def _on_retrying(self) -> None:
         if self._controller.state is State.ANALYZING:
@@ -565,6 +640,7 @@ class WindowCoordinator(QObject):
             if summary is not None:
                 self._main.session.add_note(summary_text(summary, self._demo))
             self._show_main()
+        self._refresh_change_watch()
 
     def _show_step(self) -> None:
         step = self._controller.step

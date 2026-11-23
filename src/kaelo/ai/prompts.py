@@ -48,6 +48,11 @@ FEEDBACK_TEXT = {
     Feedback.START: "This is the first look at the window.",
     Feedback.CLICKED: "The user says they did the previous instruction.",
     Feedback.RECHECK: "The user asks you to look again. They may not have clicked.",
+    Feedback.CHANGED: (
+        "The window changed after the user used the mouse or keyboard, so they probably did the "
+        "previous instruction. Confirm it from the screenshot. If it only shows a tooltip, a "
+        "hover effect, or an unrelated change, give the same step again."
+    ),
     Feedback.BACK: "The user went back to the previous step.",
 }
 

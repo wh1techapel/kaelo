@@ -86,11 +86,13 @@ Sejak CP4 compact adalah mini beranda (arah A, dipilih pemilik). Menggantikan de
 - Di bawah tinggi 440 judul memakai `step` dan wajah Kaelo disembunyikan, bukan tombol atau status privasi.
 - Mode AI (CP5): tombol menjadi **Sudah kuklik** (`PRIMARY`) dan **Periksa lagi**. Kembali disembunyikan karena AI tidak bisa memutar balik aplikasi. Saat menunggu, tombol nonaktif. Langkah pertama tanpa tombol. Error memakai role `error` dengan satu tombol pemulihan.
 
+- CP7: saat Kaelo mengawasi perubahan, di atas tombol tertulis "Klik saja di {aplikasi}. Kaelo lanjut sendiri." (caption) dan Sudah kuklik turun menjadi `SECONDARY`. Tidak ada `PRIMARY` saat itu: aksi utamanya klik di aplikasi. Hint dan tombol tidak pernah menghapus pemberitahuan di baris status.
+
 ## Indikator berpikir (R.2)
 
 - Menggantikan instruksi selama Kaelo berpikir, supaya instruksi lama tidak terbaca seolah masih berlaku.
 - Baris atas: percik enam sinar (orange, berdenyut dan berputar pelan), kata kerja bergilir tiap 2,6 detik dengan pudar 0,28 detik dan kilau cream yang berjalan, lalu detik yang lewat mulai detik ke-3.
-- Baris bawah (caption): tahap yang benar-benar terjadi, misalnya "Membawa Spotify ke depan", "Melihat jendela Spotify", "Menunggu jawaban Gemini", "Gemini sedang sibuk, mencoba sekali lagi". Setelah 15 detik ditambah kalimat bahwa ini lebih lama dari biasanya.
+- Baris bawah (caption): tahap yang benar-benar terjadi, misalnya "Membawa Spotify ke depan", "Melihat perubahan di Spotify" (CP7), "Menunggu jawaban Gemini", "Gemini sedang sibuk, mencoba sekali lagi". Setelah 15 detik ditambah kalimat bahwa ini lebih lama dari biasanya.
 - 30 FPS, dan tetap berjalan walau compact tidak aktif, karena Kaelo sendiri yang membawa aplikasi target ke depan saat berpikir. Bola compact ikut boleh bergerak selama `THINKING`. Timer mati begitu indikator tersembunyi.
 - Reduced motion, animasi dimatikan, atau High Contrast: kata tetap "Berpikir…", tanpa kilau dan denyut. Detik dan tahap tetap diperbarui.
 - Screen reader hanya diberi tahu tahapnya, bukan setiap kata bergilir.

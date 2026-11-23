@@ -66,6 +66,11 @@ class CaptureService:
         self._grabber = grabber
         self._shield = shield
 
+    @property
+    def grabber(self) -> Grabber:
+        """Dipakai juga oleh pengawas perubahan (CP7), supaya test tidak pernah memotret layar."""
+        return self._grabber
+
     def capture(
         self, target: TargetWindow | None, kaelo_windows: Sequence[int]
     ) -> Snapshot | CaptureFailure:

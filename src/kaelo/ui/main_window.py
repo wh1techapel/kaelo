@@ -105,6 +105,7 @@ class MainWindow(QWidget):
     guide_requested = Signal()  # mulai, atau kembali ke panduan yang terjeda
     goal_submitted = Signal(object)  # Conversation. Mode otomatis: chat langsung memandu
     consent_revoke_requested = Signal()
+    auto_advance_toggled = Signal(bool)
     end_guidance_requested = Signal()
     close_requested = Signal()
 
@@ -224,6 +225,7 @@ class MainWindow(QWidget):
         self.settings.back_requested.connect(self._go_back)
         self.settings.animation_toggled.connect(self.orb.set_animation_allowed)
         self.settings.revoke_requested.connect(self.consent_revoke_requested)
+        self.settings.auto_advance_toggled.connect(self.auto_advance_toggled)
 
         self.session.current_changed.connect(self._on_current_changed)
         self.session.message_added.connect(self._on_message_added)

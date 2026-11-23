@@ -22,6 +22,14 @@ class FakeWindows:
     inspected: list[TargetWindow] = field(default_factory=list)
     foreground: int = 0  # proses di depan. 0: tidak diketahui, dianggap bukan target
     activated: list[TargetWindow] = field(default_factory=list)
+    idle: int = 10**9  # milidetik sejak input terakhir. Besar: pengguna diam
+    rects: dict[int, QRect] = field(default_factory=dict)
+
+    def idle_ms(self) -> int:
+        return self.idle
+
+    def window_rect(self, handle: int) -> QRect:
+        return QRect(self.rects.get(handle, QRect()))
 
     def foreground_process_id(self) -> int:
         return self.foreground

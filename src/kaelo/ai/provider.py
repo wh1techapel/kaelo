@@ -13,6 +13,7 @@ class Feedback(StrEnum):
     START = "start"
     CLICKED = "clicked"  # pengguna bilang sudah klik
     RECHECK = "recheck"  # lihat lagi tanpa klaim sudah klik
+    CHANGED = "changed"  # CP7: tampilan berubah setelah ada input, kemungkinan sudah klik
     BACK = "back"  # hanya mock: kembali ke langkah sebelumnya
 
 

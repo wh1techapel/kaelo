@@ -18,7 +18,8 @@ from typing import Protocol
 
 logger = logging.getLogger("kaelo")
 
-CONSENT_VERSION = 1
+# 2: CP7 mengirim gambar sendiri saat tampilan berubah, jadi izin lama ditanyakan lagi.
+CONSENT_VERSION = 2
 FILE_NAME = "consent.json"
 
 

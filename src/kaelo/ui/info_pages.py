@@ -115,6 +115,7 @@ class HistoryPage(_Page):
 
 class SettingsPage(_Page):
     animation_toggled = Signal(bool)
+    auto_advance_toggled = Signal(bool)
     revoke_requested = Signal()
 
     def __init__(self, parent: QWidget | None = None) -> None:
@@ -131,6 +132,21 @@ class SettingsPage(_Page):
         self.animation_switch.toggled.connect(self.animation_toggled)
         self.column.addWidget(self.animation_switch)
         self.column.addWidget(TextLabel(explanation, "caption"))
+
+        # CP7: pengguna yang tidak ingin jendelanya diperiksa tiap detik bisa mematikannya.
+        self.column.addSpacing(Space.M)
+        self.auto_switch = QCheckBox("Lanjut sendiri setelah kamu klik")
+        self.auto_switch.setChecked(True)
+        self.auto_switch.setMinimumHeight(ControlHeight.NORMAL)
+        auto_explanation = (
+            "Selama panduan dengan AI, Kaelo memeriksa jendela aplikasinya sekali per detik di "
+            "komputer ini. Saat tampilannya berubah setelah kamu klik, Kaelo memberi langkah "
+            "berikutnya. Matikan untuk selalu memakai tombol Sudah kuklik."
+        )
+        self.auto_switch.setAccessibleDescription(auto_explanation)
+        self.auto_switch.toggled.connect(self.auto_advance_toggled)
+        self.column.addWidget(self.auto_switch)
+        self.column.addWidget(TextLabel(auto_explanation, "caption"))
 
         self.values: dict[str, TextLabel] = {}
         for name, value in SETTINGS:

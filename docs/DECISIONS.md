@@ -179,3 +179,22 @@
   - Tidak pernah dilihat: pengelola password, dialog UAC, layar kunci. Tidak muncul di daftar dan permintaannya ditolak di chat.
   - Mode demo tetap memakai tombol Pandu aku di layar dan balasan simulasi.
 - **Belum:** pertanyaan lanjutan lewat AI dan maju sendiri setelah klik (CP7).
+
+
+## D-018: Lanjut sendiri setelah klik (CP7)
+
+- **Tanggal:** 23 November 2026
+- **Dasar:** jawaban pemilik sebelum CP7: pemicu "layar berubah dan ada input", 1 permintaan otomatis per langkah, pemilik ingin Kaelo mendeteksi klik sendiri. Chat yang dijawab AI ditunda.
+- **Cara kerja:** selama menunggu klik, saat pengguna di aplikasi target atau di jendela Kaelo dan jendela target terlihat utuh, Kaelo memotret jendelanya sekitar sekali per detik di thread latar. Gambar diperkecil ke 320 px, dibandingkan per sel grid 32 x 18, lalu dibuang. Tidak ada yang dikirim dari sini.
+- **Perubahan yang dihitung:**
+  - Sel berubah bila piksel kuatnya (teks, ikon) lebih dari 4%, atau lebih dari separuh pikselnya berubah sedang (menu atau panel gelap). Hover tipis tidak dihitung.
+  - Kotak target langkah dibandingkan dengan resolusi lebih tinggi (area fokus), karena ikon kecil seperti play menjadi pause tidak terlihat di grid.
+  - Bagian yang beranimasi diabaikan: tiap sampel dua gambar berjarak 200 ms, dan sel yang berubah di antaranya atau di antara sampel dianggap hidup. Jeda sampel diacak 750 sampai 1250 ms supaya animasi berperiode pas tidak lolos.
+  - Compact dan bola Kaelo ditutup dari perbandingan. Lingkaran tidak, karena diam selama menunggu dan hasil klik sering muncul di dekatnya. Kaelo tidak dikecualikan dari gambar, jadi tidak ada kedipan.
+  - Perubahan harus mulai paling lama 3 detik setelah input pengguna (dihitung sesudah gambar diambil), dan bertahan sama di dua perbandingan. Perubahan tanpa input menjadi gambar awal yang baru.
+- **Input:** hanya `GetLastInputInfo`, yaitu waktu input terakhir di sesi Windows ini. Tanpa hook, tanpa isi tombol, tanpa posisi kursor. **Menambah D-010**, yang sebelumnya hanya memakai event mouse milik jendela Kaelo. Tetap memenuhi NFR-05.
+- **Batas biaya:** 1 permintaan otomatis per instruksi. Bila Gemini memberi instruksi yang sama (misalnya yang terlihat hanya tooltip), Kaelo menunggu Sudah kuklik atau Periksa lagi. Batas 20 permintaan per sesi tetap berlaku.
+- **Tombol:** Sudah kuklik menjadi cadangan (`SECONDARY`) dengan kalimat "Klik saja di Spotify. Kaelo lanjut sendiri." Saat jatah otomatis habis, tombol kembali utama.
+- **Izin:** teks izin menyebut pemeriksaan tiap detik dan pengiriman saat tampilan berubah. `CONSENT_VERSION` naik ke 2, jadi izin lama ditanyakan sekali lagi. Pengaturan punya sakelar "Lanjut sendiri setelah kamu klik".
+- **Demo:** tidak lanjut sendiri, karena langkah demo tidak membaca layar.
+- **Belum:** pertanyaan di Tanya Kaelo dijawab AI (checkpoint sendiri). Tombol "Tidak ketemu" (PRD §6.3) belum ada, Periksa lagi masih dipakai.

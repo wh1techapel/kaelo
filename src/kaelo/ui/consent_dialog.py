@@ -66,8 +66,10 @@ WHAT_HAPPENS_AI = (
     "setiap kali. Kamu yang klik."
 )
 PRIVACY_AI = (
-    "Gambar jendela ini dikirim ke Google {label} saat panduan mulai dan setiap kamu "
-    "menekan Sudah kuklik atau Periksa lagi. Gambarnya tidak disimpan di komputer ini."
+    "Selama panduan, Kaelo memeriksa jendela ini sekali per detik di komputer ini untuk tahu "
+    "kapan kamu sudah klik. Gambar dikirim ke Google {label} saat panduan mulai, saat "
+    "tampilannya berubah setelah kamu klik, dan saat kamu menekan Sudah kuklik atau Periksa "
+    "lagi. Gambarnya tidak disimpan."
 )
 PRIVACY_AI_LATER = (
     "Dengan paket berbayar Gemini API, Google tidak memakai gambarnya untuk melatih AI. "

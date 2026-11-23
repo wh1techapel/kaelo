@@ -16,7 +16,7 @@ Status: `PASS`, `PARTIAL`, `BLOCKED`, atau `NOT STARTED`.
 | CP6 | Pelacakan jendela & cincin (P0) | PARTIAL: implementasi dan uji selesai, menunggu cek manual | D-016 disetujui |
 | R.1-R.4 | Revisi uji pemilik: lingkaran, indikator berpikir, compact, mode otomatis | PARTIAL: implementasi dan uji selesai, menunggu review pemilik | D-017 |
 | CP6.5 | Mode otomatis: izin sekali, chat langsung memandu (P1) | PARTIAL: izin sekali dan chat memandu dibuat di R.4 | D-016, D-017 |
-| CP7 | Adaptive loop | NOT STARTED | - |
+| CP7 | Adaptive loop: lanjut sendiri setelah klik | PARTIAL: implementasi dan uji selesai, menunggu cek manual pemilik | D-018 |
 | CP8 | Verification & recovery | NOT STARTED | - |
 | CP9 | Privacy, reliability, QA | NOT STARTED | - |
 | CP10 | Packaging & pilot | NOT STARTED | - |
@@ -24,6 +24,47 @@ Status: `PASS`, `PARTIAL`, `BLOCKED`, atau `NOT STARTED`.
 ## CP2-R: posisi terakhir (22 November 2026)
 
 Baca `docs/CP2-R.md` dan `docs/TESTING.md` sebelum bekerja. CP2 dan R.2 sampai R.6 sudah dibangun dan diuji otomatis, termasuk di jendela asli. Sisanya cek manual pemilik di bawah. Harness **belum ada**. State panduan mock ada di `tutor/controller.py`, percakapan di `tutor/session.py`. Klik fisik menembus overlay belum dikonfirmasi pemilik: wajib PASS sebelum CP5 (PRD CP2: critical). CP3 dimulai lebih dulu atas persetujuan pemilik (D-013).
+
+## CP7: Lanjut sendiri setelah klik (23 November 2026)
+
+Keputusan ada di D-018. Pertanyaan di Tanya Kaelo yang dijawab AI ditunda ke checkpoint sendiri.
+
+### Bukti validasi
+
+| Pemeriksaan | Hasil |
+|---|---|
+| `python -m pytest` | PASS, 1176 test |
+| Detektor dengan gambar sintetis: diam, hover tipis, menu, ikon kecil, animasi, aliasing kedipan, jendela Kaelo, resize | PASS, 28 test |
+| `qa_change.py` di aplikasi tiruan gelap: diam dengan animasi, hover daftar, hover tombol target, menu, play, centang, Simpan | PASS, 3 dari 3 putaran tanpa salah deteksi |
+| `qa_cp7.py --scripted`, 4 langkah (play, centang, Simpan, Menu) | PASS, 5 dari 5 putaran, 4 dari 4 lanjut sendiri, 0 permintaan saat diam |
+| `qa_cp7.py` dengan Gemini asli, tujuan 4 langkah | PASS: 4 dari 4 lanjut sendiri dalam 2,5 sampai 5,5 detik, 5 permintaan, 0 saat diam |
+| `qa_tracking.py`, `qa_realwin.py` 3 siklus | PASS, 15 dari 15 dan 92 dari 92 |
+| `run_matrix.py` | PASS, 306 dari 306 |
+| Aplikasi asli pemilik (Spotify, Discord) | NOT TESTED |
+
+### Bug yang ditemukan dan diperbaiki saat uji asli
+
+- Video yang berkedip tiap 500 ms terambil di fase yang sama oleh jeda sampel tetap, lalu terlihat seperti klik. Jeda sampel dan jeda konfirmasi sekarang diacak, dan tiap sampel dua gambar berjarak 200 ms.
+- Menu gelap (kontras rendah) tidak terdeteksi. Sekarang permukaan luas yang berubah sedang ikut dihitung.
+- Ikon kecil (play menjadi pause) dan centang tidak terlihat di grid. Area fokus di kotak target dibandingkan pada resolusi asli.
+- Langkah pertama: gambar awal baru diambil setelah klik, karena compact yang aktif. Sekarang sampel juga boleh saat pengguna di jendela Kaelo, dan perubahan tanpa input (lingkaran yang baru tergambar) menjadi gambar awal baru.
+- Klik yang jatuh di antara dua gambar satu sampel dianggap tanpa input. Status input sekarang dihitung sesudah gambar kedua.
+- Teks "Tersimpan" di dekat lingkaran tidak terlihat karena jendela lingkaran ikut ditutup. Lingkaran tidak lagi ditutup, karena diam selama menunggu.
+
+### Isu diketahui
+
+- Hover pada tombol yang membesar saat disentuh bisa terbaca sebagai klik. Biayanya paling banyak 1 permintaan per langkah, lalu Sudah kuklik kembali jadi tombol utama.
+- Perubahan yang baru muncul lebih dari 3 detik setelah klik (aplikasi lambat) tidak terdeteksi. Pakai Sudah kuklik.
+- Input pengguna di aplikasi lain ikut terhitung, karena Windows hanya memberi waktu input terakhir per sesi.
+- Jeda dari klik sampai Kaelo mulai berpikir 2,5 sampai 5,5 detik.
+
+### Cek manual pemilik
+
+1. Jalankan Kaelo dengan Gemini. Izin ditanyakan lagi sekali (versi izin naik).
+2. Tulis "cara buka antrean di Spotify". Compact menulis "Klik saja di Spotify. Kaelo lanjut sendiri."
+3. Klik tombolnya di Spotify tanpa menekan Sudah kuklik. Dalam beberapa detik Kaelo berpikir dan memberi langkah berikutnya.
+4. Diamkan Spotify dengan lagu berjalan selama 30 detik. Kaelo tidak meminta langkah sendiri.
+5. Pengaturan: matikan "Lanjut sendiri setelah kamu klik". Sudah kuklik kembali jadi tombol utama.
 
 ## R.1 sampai R.4: Revisi setelah uji pemilik (23 November 2026)
 
