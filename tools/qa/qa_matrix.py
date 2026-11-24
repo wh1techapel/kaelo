@@ -44,7 +44,8 @@ def fake_obs_and_capture():
     from PySide6.QtGui import QColor, QImage
 
     from kaelo.screen.capture import CaptureService, Snapshot
-    from kaelo.screen.windows import TargetWindow, Win32Windows, WindowState
+    from kaelo.screen.win32 import Win32Windows
+    from kaelo.screen.windows import TargetWindow, WindowState
 
     Win32Windows.find_targets = lambda self: [
         TargetWindow(1, 1, "OBS 32.1.2 - Profil: Untitled - Adegan: Untitled")

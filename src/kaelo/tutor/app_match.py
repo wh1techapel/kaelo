@@ -50,8 +50,22 @@ ALIASES: dict[str, tuple[str, ...]] = {
     "notepad": ("notepad",),
     "mspaint": ("paint", "ms paint"),
     "calculatorapp": ("kalkulator", "calculator"),
+    # Khusus macOS (kunci dari MAC_APPS). Aplikasi yang juga ada di Windows memakai alias di atas.
+    "safari": ("safari",),
+    "finder": ("finder", "folder"),
+    "macsettings": (
+        "settings",
+        "setting",
+        "pengaturan",
+        "pengaturan sistem",
+        "system settings",
+        "system preferences",
+    ),
+    "textedit": ("textedit",),
+    "preview": ("preview",),
+    "terminal": ("terminal",),
 }
-BROWSERS = frozenset({"chrome", "msedge", "firefox", "brave", "opera", "vivaldi"})
+BROWSERS = frozenset({"chrome", "msedge", "firefox", "brave", "opera", "vivaldi", "safari"})
 # Situs yang dibuka di browser. Dicocokkan dengan judul jendela browser, hanya di komputer ini.
 SITES: dict[str, tuple[str, ...]] = {
     "youtube": ("youtube", "yt"),
@@ -70,12 +84,13 @@ SITES: dict[str, tuple[str, ...]] = {
 # dan tidak pernah membuat Kaelo menganggap aplikasinya "belum terbuka".
 WEAK_NAMES = frozenset(
     {"setting", "settings", "pengaturan", "folder", "explorer", "word", "edge", "zoom",
-     "paint", "tele", "excel", "steam", "notepad"}
+     "paint", "tele", "excel", "steam", "notepad", "preview"}
 )
 # Nama aplikasi privat yang mungkin diketik, supaya permintaannya bisa ditolak dengan jelas.
 PRIVATE_WORDS = (
     "1password", "bitwarden", "keepass", "keepassxc", "lastpass", "dashlane", "nordpass",
     "enpass", "roboform", "proton pass", "authy", "password manager", "pengelola password",
+    "keychain", "akses keychain",
 )
 
 
@@ -135,7 +150,7 @@ def _named_app(goal: str) -> str:
 
 
 def match_target(goal: str, targets: list[TargetWindow]) -> AppMatch:
-    """`targets` urut seperti Windows: jendela paling atas lebih dulu."""
+    """`targets` urut dari jendela paling atas, di Windows maupun macOS."""
     text = " ".join(goal.casefold().split())
     if any(_mentions(text, word) for word in PRIVATE_WORDS):
         return AppMatch(MatchKind.PRIVATE)

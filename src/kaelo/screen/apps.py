@@ -1,4 +1,8 @@
-"""Nama aplikasi yang ramah dibaca, dari nama proses. Tanpa Win32, tanpa judul jendela.
+"""Nama aplikasi yang ramah dibaca, dari identitas proses. Tanpa API sistem, tanpa judul.
+
+Identitas di Windows adalah nama file program (`spotify.exe`), di macOS bundle ID
+(`com.spotify.client`, D-021). `app_key` menyatukan keduanya ke satu kunci, jadi nama
+tampilan, alias, dan daftar aplikasi privat cukup ditulis sekali.
 
 Dipakai untuk tahap berpikir ("Melihat jendela Spotify") dan tanda "Kaelo melihat ...".
 Judul jendela tidak dipakai karena bisa berisi data pribadi (D-014).
@@ -47,22 +51,81 @@ KNOWN_APPS = {
     "slack": "Slack",
     "windowsterminal": "Terminal",
     "calculatorapp": "Kalkulator",
+    # Khusus macOS. Kunci dari MAC_APPS.
+    "safari": "Safari",
+    "finder": "Finder",
+    "macsettings": "Pengaturan Sistem",
+    "textedit": "TextEdit",
+    "preview": "Preview",
+    "terminal": "Terminal",
+    "keychainaccess": "Keychain Access",
+    "passwords": "Passwords",
+}
+
+# Bundle ID macOS (huruf kecil) ke kunci di atas. Aplikasi yang juga ada di Windows memakai
+# kunci Windows-nya (Word di Mac menjadi "winword"), supaya alias dan nama cukup satu.
+# Bundle yang tidak ada di sini tetap dipakai apa adanya sebagai kunci.
+MAC_APPS = {
+    "com.apple.safari": "safari",
+    "com.apple.finder": "finder",
+    "com.apple.systempreferences": "macsettings",  # System Settings di macOS 13 juga
+    "com.apple.textedit": "textedit",
+    "com.apple.preview": "preview",
+    "com.apple.calculator": "calculatorapp",
+    "com.apple.terminal": "terminal",
+    "com.apple.keychainaccess": "keychainaccess",
+    "com.apple.passwords": "passwords",
+    "com.apple.securityagent": "securityagent",  # dialog password dan Touch ID sistem
+    "com.apple.loginwindow": "loginwindow",
+    "com.google.chrome": "chrome",
+    "org.mozilla.firefox": "firefox",
+    "com.microsoft.edgemac": "msedge",
+    "com.brave.browser": "brave",
+    "com.operasoftware.opera": "opera",
+    "com.microsoft.vscode": "code",
+    "com.obsproject.obs-studio": "obs64",
+    "com.spotify.client": "spotify",
+    "com.hnc.discord": "discord",
+    "net.whatsapp.whatsapp": "whatsapp",
+    "ru.keepcoder.telegram": "telegram",
+    "org.telegram.desktop": "telegram",
+    "us.zoom.xos": "zoom",
+    "com.microsoft.word": "winword",
+    "com.microsoft.excel": "excel",
+    "com.microsoft.powerpoint": "powerpnt",
+    "com.microsoft.outlook": "outlook",
+    "com.microsoft.teams2": "ms-teams",
+    "com.microsoft.teams": "teams",
+    "com.figma.desktop": "figma",
+    "com.tinyspeck.slackmacgap": "slack",
+    "notion.id": "notion",
+    "org.videolan.vlc": "vlc",
+    "com.valvesoftware.steam": "steam",
+    "com.1password.1password": "1password",
+    "com.agilebits.onepassword7": "1password",
+    "com.bitwarden.desktop": "bitwarden",
+    "org.keepassxc.keepassxc": "keepassxc",
+    "com.lastpass.lastpassmacdesktop": "lastpass",
 }
 
 
 def app_key(process_name: str) -> str:
-    """Kunci pembanding: huruf kecil tanpa .exe. 'Spotify.exe' menjadi 'spotify'."""
-    name = process_name.strip().lower()
-    return name.removesuffix(".exe")
+    """Kunci pembanding: huruf kecil tanpa .exe. 'Spotify.exe' dan 'com.spotify.client'
+    sama-sama menjadi 'spotify'."""
+    name = process_name.strip().lower().removesuffix(".exe")
+    return MAC_APPS.get(name, name)
 
 
 def app_display_name(process_name: str) -> str:
-    """'Spotify.exe' menjadi 'Spotify'. Proses tak dikenal: nama prosesnya dirapikan."""
+    """'Spotify.exe' menjadi 'Spotify'. Proses tak dikenal: nama prosesnya dirapikan,
+    bundle ID tak dikenal memakai bagian terakhirnya ('com.contoh.editor' jadi 'Editor')."""
     key = app_key(process_name)
     if not key:
         return "aplikasi pilihanmu"
     if key in KNOWN_APPS:
         return KNOWN_APPS[key]
+    if key.count(".") >= 2 and " " not in key:
+        key = key.rsplit(".", 1)[-1]
     return key[:1].upper() + key[1:]
 
 
@@ -88,6 +151,11 @@ PRIVATE_APPS = frozenset(
         "consent",  # dialog UAC
         "logonui",
         "lockapp",
+        # macOS: Keychain Access, aplikasi Passwords, dialog password sistem, layar login.
+        "keychainaccess",
+        "passwords",
+        "securityagent",
+        "loginwindow",
     }
 )
 
@@ -101,6 +169,8 @@ def is_private_app(process_name: str) -> bool:
 # terbaik: banyak aplikasi tidak mengubah judulnya saat menampilkan layar login.
 SENSITIVE_WORDS = (
     "password",
+    "passwords",
+    "keychain",
     "kata sandi",
     "sandi",
     "sign in",

@@ -172,7 +172,7 @@ class ScriptedGrabber:
     images: list[QImage] = field(default_factory=list)
     grabbed: list[QRect] = field(default_factory=list)
 
-    def grab(self, rect: QRect) -> QImage:
+    def grab(self, rect: QRect, window: int = 0) -> QImage:
         self.grabbed.append(QRect(rect))
         image = self.images[0]
         if len(self.grabbed) % 2 == 0 and len(self.images) > 1:
@@ -248,7 +248,7 @@ def test_late_sample_from_an_old_step_is_dropped(qapp: QApplication) -> None:
 
 def test_broken_capture_is_quiet(qapp: QApplication) -> None:
     class Broken:
-        def grab(self, rect: QRect) -> QImage:
+        def grab(self, rect: QRect, window: int = 0) -> QImage:
             raise OSError("layar terkunci")
 
     watcher = ChangeWatcher(FakeWindows(idle=0), Broken(), threaded=False, pair_gap_s=0)

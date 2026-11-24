@@ -19,6 +19,14 @@ Tiga lapis uji. Jalankan dari folder project dengan `.venv` aktif.
 
 Hasil matriks dan jendela asli (PNG dan JSON) masuk `debug/`, yang tidak ikut Git. Screenshot hanya hasil render widget Kaelo, bukan tangkapan layar.
 
+## Windows, macOS, dan CI (M3)
+
+- Test biasa jalan di Windows dan macOS. Test yang memanggil API satu sistem diberi penanda di `pytest.ini`: `windows` (Win32, DWM, taskbar) dan `mac` (pyobjc). `tests/conftest.py` melewatinya di sistem lain, jadi di Windows test Mac muncul sebagai `skipped`.
+- Logika macOS diuji di Windows dengan data tiruan (`test_mac_screen.py`, `test_doctor.py`). Panggilan pyobjc yang asli ada di `test_mac_native.py`, hanya jalan di Mac.
+- GitHub Actions (`.github/workflows/tests.yml`) menjalankan semua test di Windows dan macOS 15 Intel, lalu `python -m kaelo.doctor`. Jalan untuk pull request, push ke master, dan manual dari tab Actions. Tidak memakai key API atau secret.
+- Runner CI tidak punya izin Perekaman Layar, jadi capture jendela sungguhan di Mac hanya teruji di iMac (M4), lewat `python -m kaelo.doctor --capture`.
+- Runner macOS 13 sudah dihentikan GitHub. Yang dicek CI: kode berjalan dengan PySide6 6.11 dan pyobjc di Mac Intel. Perilaku khusus macOS 13 tetap dicek di iMac.
+
 ## Batas tiap lapis
 
 - **Offscreen** mengabaikan `WindowDoesNotAcceptFocus` dan menarik jendela yang berada di luar layar virtualnya. Fokus dan posisi di luar layar hanya bisa dipercaya dari uji jendela asli.

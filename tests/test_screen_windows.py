@@ -54,15 +54,23 @@ def test_thin_edges_are_trimmed_to_the_monitor(rect: QRect, expected: QRect | No
     assert fit_to_monitor(rect, OBS) == expected
 
 
-def test_real_and_fake_window_systems_implement_the_whole_protocol() -> None:
+@pytest.mark.parametrize(
+    ("module", "name"),
+    [
+        pytest.param("kaelo.screen.win32", "Win32Windows", marks=pytest.mark.windows),
+        ("kaelo.screen.mac", "MacWindows"),
+        ("screen_fakes", "FakeWindows"),
+    ],
+)
+def test_window_systems_implement_the_whole_protocol(module: str, name: str) -> None:
     # Regresi CP9: window_title sempat hanya ada di Protocol, aplikasi asli crash saat mulai.
-    from screen_fakes import FakeWindows
+    # win32 memanggil DLL Windows saat di-import. mac baru memanggil pyobjc saat dipakai.
+    import importlib
 
-    from kaelo.screen.windows import Win32Windows, WindowSystem
+    from kaelo.screen.windows import WindowSystem
 
-    names = [n for n in vars(WindowSystem) if not n.startswith("_")]
-    for cls in (Win32Windows, FakeWindows):
-        for name in names:
-            method = getattr(cls, name, None)
-            assert callable(method), f"{cls.__name__}.{name}"
-            assert method is not getattr(WindowSystem, name), f"{cls.__name__}.{name} kosong"
+    cls = getattr(importlib.import_module(module), name)
+    for method_name in (n for n in vars(WindowSystem) if not n.startswith("_")):
+        method = getattr(cls, method_name, None)
+        assert callable(method), f"{name}.{method_name}"
+        assert method is not getattr(WindowSystem, method_name), f"{name}.{method_name} kosong"

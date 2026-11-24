@@ -92,11 +92,11 @@ def main() -> int:
     from kaelo.screen.capture import (
         CaptureFailure,
         CaptureService,
-        DisplayAffinityShield,
         MssGrabber,
         Snapshot,
     )
-    from kaelo.screen.windows import Problem, Win32Windows
+    from kaelo.screen.win32 import DisplayAffinityShield, Win32Windows
+    from kaelo.screen.windows import Problem
     from kaelo.tutor.demo_replies import DemoResponder
     from kaelo.tutor.session import ConversationSession
     from kaelo.ui.compact_window import CompactWindow

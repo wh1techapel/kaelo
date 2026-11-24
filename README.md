@@ -39,7 +39,7 @@ python -m pytest
 python -m pip check
 ```
 
-Hasil yang benar: `1228 passed` dan `No broken requirements found.`
+Hasil yang benar di Windows: `1300 passed, 9 skipped` (9 test khusus Mac) dan `No broken requirements found.`
 
 Uji jendela asli dan matriks resolusi dijelaskan di [docs/TESTING.md](docs/TESTING.md).
 

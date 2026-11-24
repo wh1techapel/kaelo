@@ -93,8 +93,8 @@ def main() -> int:
     OUT.mkdir(parents=True, exist_ok=True)
     app = QApplication(sys.argv[:1])
 
-    from kaelo.screen.capture import CaptureService, DisplayAffinityShield, MssGrabber
-    from kaelo.screen.windows import Win32Windows
+    from kaelo.screen.capture import CaptureService, MssGrabber
+    from kaelo.screen.win32 import DisplayAffinityShield, Win32Windows
     from kaelo.tutor.controller import GuidanceController, State
     from kaelo.tutor.demo_replies import DemoResponder
     from kaelo.tutor.session import ConversationSession

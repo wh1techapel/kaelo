@@ -76,6 +76,11 @@ CAPTURE_PROBLEMS = {
     CaptureFailure.CANNOT_EXCLUDE: (
         "Windows ini tidak bisa mengecualikan Kaelo dari gambar, jadi gambar tidak diambil."
     ),
+    CaptureFailure.NO_PERMISSION: (
+        "Mac ini belum mengizinkan Kaelo melihat layar. Buka Pengaturan Sistem > Privasi & "
+        "Keamanan > Perekaman Layar (Screen Recording), nyalakan aplikasi tempat Kaelo "
+        "dijalankan (biasanya Terminal), lalu tutup dan buka lagi Terminal dan Kaelo."
+    ),
     CaptureFailure.FAILED: "Gambar gagal diambil. Coba lagi sebentar lagi.",
 }
 
@@ -671,7 +676,7 @@ class WindowCoordinator(QObject):
         if step is not None and step.guidance.target is not None:
             local = QRect(0, 0, rect.width(), rect.height())
             focus = bbox_to_physical(step.guidance.target.bbox, local)
-        return SampleRequest(QRect(rect), tuple(masks), focus)
+        return SampleRequest(QRect(rect), tuple(masks), focus, controller.target.handle)
 
     def _on_screen_changed(self) -> None:
         if self._left or self._controller.state is not State.WAITING_FOR_USER:

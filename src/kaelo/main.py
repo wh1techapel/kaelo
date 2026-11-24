@@ -3,7 +3,6 @@
 Tambahkan `--debug-overlay` untuk menguji klik tembus dengan compact window saja.
 """
 
-import ctypes
 import logging
 import signal
 import sys
@@ -77,8 +76,8 @@ def _open_kaelo(app: "QApplication") -> tuple[list["QObject"], Callable[[], None
     from kaelo.ai.mock_provider import MockProvider
     from kaelo.ai.provider import AIError
     from kaelo.config import REQUEST_TIMEOUT_S, load_settings
-    from kaelo.screen.capture import CaptureService, DisplayAffinityShield, MssGrabber
-    from kaelo.screen.windows import Win32Windows
+    from kaelo.screen.capture import CaptureService
+    from kaelo.screen.platform import create_screen_platform
     from kaelo.tutor.controller import GuidanceController
     from kaelo.tutor.demo_replies import DemoResponder
     from kaelo.tutor.session import ConversationSession
@@ -112,8 +111,9 @@ def _open_kaelo(app: "QApplication") -> tuple[list["QObject"], Callable[[], None
     main_window = MainWindow(session, responder)
     compact = CompactWindow(session, responder)
     overlay = OverlayWindow()
-    windows = Win32Windows()
-    capture = CaptureService(windows, MssGrabber(), DisplayAffinityShield())
+    screen = create_screen_platform()
+    windows = screen.windows
+    capture = CaptureService(windows, screen.grabber, screen.shield)
     coordinator = WindowCoordinator(
         main_window,
         compact,
@@ -164,7 +164,11 @@ def _open_overlay_debug(app: "QApplication") -> tuple[list["QObject"], Callable[
 
 def _set_taskbar_identity() -> None:
     # Tanpa ID sendiri, taskbar mengelompokkan Kaelo sebagai Python dan memakai ikonnya.
-    # Harus dipanggil sebelum jendela pertama dibuat.
+    # Harus dipanggil sebelum jendela pertama dibuat. macOS tidak punya padanannya.
+    if sys.platform != "win32":
+        return
+    import ctypes
+
     ctypes.WinDLL("shell32").SetCurrentProcessExplicitAppUserModelID(APP_USER_MODEL_ID)
 
 

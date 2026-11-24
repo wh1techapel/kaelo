@@ -1,15 +1,14 @@
 """Gambar jendela target, hanya di memori (CP3, PRD §5 dan §11).
 
-Jendela Kaelo dikecualikan dari capture hanya selama gambar diambil, lewat
-`SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE)`. Di luar itu Kaelo tetap terlihat di
-rekaman layar pengguna. Gambar tidak pernah ditulis ke disk oleh modul ini.
+Jendela Kaelo dikecualikan dari capture hanya selama gambar diambil. Di Windows lewat
+`SetWindowDisplayAffinity` (`win32.py`). Di macOS gambar diambil per jendela, jadi jendela
+Kaelo memang tidak ikut (`mac.py`). Di luar itu Kaelo tetap terlihat di rekaman layar
+pengguna. Gambar tidak pernah ditulis ke disk oleh modul ini.
 """
 
-import ctypes
 import logging
 import time
 from collections.abc import Sequence
-from ctypes import wintypes
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
@@ -34,7 +33,12 @@ class CaptureFailure(StrEnum):
     COVERED = Problem.COVERED
     NO_SESSION = "no_session"
     CANNOT_EXCLUDE = "cannot_exclude"  # Windows lama: Kaelo bisa ikut terekam
+    NO_PERMISSION = "no_permission"  # macOS: izin Screen Recording belum ada (M2)
     FAILED = "failed"
+
+
+class ScreenPermissionDenied(PermissionError):
+    """Sistem belum mengizinkan Kaelo mengambil gambar layar (macOS: Screen Recording)."""
 
 
 @dataclass(frozen=True)
@@ -49,7 +53,9 @@ class Snapshot:
 
 
 class Grabber(Protocol):
-    def grab(self, rect: QRect) -> QImage: ...
+    def grab(self, rect: QRect, window: int = 0) -> QImage:
+        """Wilayah `rect` dari jendela `window`. Grabber layar (MSS) mengabaikan `window`."""
+        ...
 
 
 class CaptureShield(Protocol):
@@ -86,7 +92,10 @@ class CaptureService:
             if not self._shield.exclude(kaelo_windows):
                 logger.warning("Capture ditolak: jendela Kaelo tidak bisa dikecualikan")
                 return CaptureFailure.CANNOT_EXCLUDE
-            image = self._grabber.grab(state.rect)
+            image = self._grabber.grab(state.rect, target.handle)
+        except ScreenPermissionDenied:
+            logger.warning("Capture ditolak: izin merekam layar belum ada")
+            return CaptureFailure.NO_PERMISSION
         except Exception as error:  # MSS memakai GDI, yang bisa gagal saat layar terkunci
             logger.warning("Capture gagal: %s", type(error).__name__)
             return CaptureFailure.FAILED
@@ -109,7 +118,7 @@ class CaptureService:
 class MssGrabber:
     """Wilayah layar fisik ke QImage. Satu instance MSS per capture, karena MSS terikat thread."""
 
-    def grab(self, rect: QRect) -> QImage:
+    def grab(self, rect: QRect, window: int = 0) -> QImage:
         region = {
             "left": rect.x(),
             "top": rect.y(),
@@ -121,22 +130,3 @@ class MssGrabber:
             # MSS memberi BGRA, yang sama dengan Format_RGB32 di little-endian.
             image = QImage(shot.bgra, shot.width, shot.height, QImage.Format.Format_RGB32)
             return image.copy()  # lepas dari buffer MSS sebelum dibebaskan
-
-
-_user32 = ctypes.WinDLL("user32", use_last_error=True)
-_user32.SetWindowDisplayAffinity.argtypes = (wintypes.HWND, wintypes.DWORD)
-_WDA_NONE = 0x0
-_WDA_EXCLUDEFROMCAPTURE = 0x11
-
-
-class DisplayAffinityShield:
-    """Butuh Windows 10 2004 atau lebih baru. Gagal berarti capture tidak boleh lanjut."""
-
-    def exclude(self, handles: Sequence[int]) -> bool:
-        return all(
-            _user32.SetWindowDisplayAffinity(handle, _WDA_EXCLUDEFROMCAPTURE) for handle in handles
-        )
-
-    def restore(self, handles: Sequence[int]) -> None:
-        for handle in handles:
-            _user32.SetWindowDisplayAffinity(handle, _WDA_NONE)
