@@ -12,6 +12,7 @@ alat uji supaya file pengguna tidak pernah tersentuh.
 import json
 import logging
 import os
+import sys
 from datetime import date
 from pathlib import Path
 from typing import Protocol
@@ -41,10 +42,13 @@ def consent_scope(ai_label: str, paid: bool) -> str:
 
 
 def default_path() -> Path:
+    """Windows: folder Kaelo di %APPDATA%. macOS: ~/Library/Application Support/Kaelo (M4)."""
     # KAELO_STATE_DIR dipakai test supaya file izin pengguna tidak pernah tersentuh.
     override = os.environ.get("KAELO_STATE_DIR")
     if override:
         return Path(override) / FILE_NAME
+    if sys.platform == "darwin":
+        return Path.home() / "Library" / "Application Support" / "Kaelo" / FILE_NAME
     base = os.environ.get("APPDATA") or str(Path.home() / "AppData" / "Roaming")
     return Path(base) / "Kaelo" / FILE_NAME
 
