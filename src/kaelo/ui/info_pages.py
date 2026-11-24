@@ -1,6 +1,9 @@
 """Halaman Riwayat dan Pengaturan di dalam main window."""
 
-from PySide6.QtCore import Qt, Signal
+from collections.abc import Callable
+
+from PySide6.QtCore import QEvent, QObject, Qt, Signal
+from PySide6.QtGui import QKeyEvent
 from PySide6.QtWidgets import (
     QCheckBox,
     QHBoxLayout,
@@ -63,6 +66,31 @@ class _Page(ContentScroll):
         self.set_content(page)
 
 
+class OpenOnReturn(QObject):
+    """Return membuka item yang terpilih di semua sistem.
+
+    Di macOS, Qt memakai Return di daftar untuk mengedit item, bukan membukanya, jadi tanpa
+    ini Riwayat tidak bisa dibuka dengan keyboard di Mac.
+    """
+
+    def __init__(self, view: QListWidget, choose: Callable[[QListWidgetItem], None]) -> None:
+        super().__init__(view)
+        self._view = view
+        self._choose = choose
+        view.installEventFilter(self)
+
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:
+        if (
+            event.type() == QEvent.Type.KeyPress
+            and isinstance(event, QKeyEvent)
+            and event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter)
+            and self._view.currentItem() is not None
+        ):
+            self._choose(self._view.currentItem())
+            return True
+        return False
+
+
 class HistoryPage(_Page):
     chosen = Signal(object)  # Conversation
 
@@ -86,6 +114,7 @@ class HistoryPage(_Page):
 
         self.items.itemClicked.connect(self._choose)
         self.items.itemActivated.connect(self._choose)
+        self._open_on_return = OpenOnReturn(self.items, self._choose)
 
     def show_history(self, conversations: list[Conversation]) -> None:
         self._conversations = list(conversations)

@@ -349,6 +349,37 @@ def test_history_reopens_a_conversation(qapp: QApplication, window: MainWindow) 
     assert window.conversation.message_texts()[0] == "Pertama"
 
 
+def test_return_opens_history_without_qt_activation(qapp: QApplication) -> None:
+    # Di macOS Qt memakai Return untuk mengedit item, jadi itemActivated tidak terpanggil.
+    # Daftar tanpa sambungan itemActivated meniru itu.
+    from PySide6.QtWidgets import QListWidget
+
+    from kaelo.ui.info_pages import OpenOnReturn
+
+    items = QListWidget()
+    items.addItems(["Pertama", "Kedua"])
+    items.setCurrentRow(1)
+    opened: list[str] = []
+    OpenOnReturn(items, lambda item: opened.append(item.text()))
+
+    QTest.keyClick(items, Qt.Key.Key_Return)
+    QTest.keyClick(items, Qt.Key.Key_Enter)
+
+    assert opened == ["Kedua", "Kedua"]
+
+
+def test_return_opens_history_only_once(qapp: QApplication, window: MainWindow) -> None:
+    send(qapp, window, "Pertama")
+    window.history_button.click()
+    settle(qapp)
+    chosen: list[object] = []
+    window.history.chosen.connect(chosen.append)
+
+    QTest.keyClick(window.history.items, Qt.Key.Key_Return)
+
+    assert len(chosen) == 1
+
+
 def test_history_opens_with_a_single_click(qapp: QApplication, window: MainWindow) -> None:
     send(qapp, window, "Pertama")
     window.history_button.click()
