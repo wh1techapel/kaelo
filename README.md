@@ -11,6 +11,7 @@ AI Visual Tutor untuk Windows dan macOS. Kaelo menyorot tombol yang perlu diklik
 - [docs/DESIGN.md](docs/DESIGN.md): design system, dibaca sebelum mengubah UI.
 - [docs/CHECKPOINTS.md](docs/CHECKPOINTS.md): progres dan bukti validasi.
 - [docs/TESTING.md](docs/TESTING.md): cara menguji dan batas tiap jenis uji.
+- [MAC.md](MAC.md): memasang dan menjalankan Kaelo di iMac (macOS 13+).
 
 ## Kebutuhan
 
@@ -21,7 +22,7 @@ AI Visual Tutor untuk Windows dan macOS. Kaelo menyorot tombol yang perlu diklik
 | Git | Git for Windows | Command Line Tools (`xcode-select --install`) |
 | Izin | Tidak ada | Perekaman Layar (Screen Recording) untuk Terminal |
 
-Untuk mode AI: API key Gemini (pengguna 18+). Langkah pasang di Mac ada di [Pasang di iMac](#pasang-di-imac-macos).
+Untuk mode AI: API key Gemini (pengguna 18+). Langkah pasang dan menjalankan di Mac ada di [MAC.md](MAC.md).
 
 ## Setup di Windows
 
@@ -58,7 +59,7 @@ $env:PYTHONPATH = "src"
 python -m kaelo.main
 ```
 
-Di Mac: `PYTHONPATH=src python -m kaelo.main` (lihat [Pasang di iMac](#pasang-di-imac-macos)).
+Di Mac: `PYTHONPATH=src python -m kaelo.main` (lihat [MAC.md](MAC.md)).
 
 Jendela Kaelo muncul di tengah layar. Enter mengirim, Shift+Enter membuat baris baru, Esc kembali dari Riwayat atau Pengaturan. Tanpa Gemini, jawabannya simulasi. Tutup dengan tombol X atau Ctrl+C di terminal.
 
@@ -134,114 +135,7 @@ Klik **DEBUG: tampilkan highlight contoh**. Klik dan scroll di area highlight ha
 
 ## Pasang di iMac (macOS)
 
-Untuk iMac dengan macOS 13 Ventura atau lebih baru. Semua perintah diketik di aplikasi **Terminal** (Launchpad > Lainnya > Terminal), satu per satu.
-
-### 1. Git dan Python 3.14
-
-1. Pasang Git lewat Command Line Tools. Kalau muncul jendela pemasangan, klik **Install** dan tunggu selesai:
-
-   ```bash
-   xcode-select --install
-   ```
-
-2. Unduh **macOS 64-bit universal2 installer** Python 3.14 dari [python.org](https://www.python.org/downloads/macos/), lalu jalankan file `.pkg`-nya.
-3. Setelah selesai, buka folder **Applications > Python 3.14** dan klik dua kali **Install Certificates.command**. Tanpa ini, koneksi HTTPS ke Gemini bisa gagal.
-4. Cek. Hasilnya harus diawali `Python 3.14`:
-
-   ```bash
-   python3.14 --version
-   ```
-
-### 2. Ambil kode dari GitHub
-
-Repo Kaelo private, jadi GitHub meminta **token**, bukan password akun.
-
-1. Di GitHub (browser): foto profil > **Settings** > **Developer settings** > **Personal access tokens** > **Fine-grained tokens** > **Generate new token**.
-2. Isi nama (misalnya `imac-kaelo`) dan masa berlaku. **Repository access**: *Only select repositories*, pilih `kaelo`. **Permissions** > **Contents**: *Read-only*. Klik **Generate token** dan salin token-nya (hanya tampil sekali).
-3. Clone ke folder Documents:
-
-   ```bash
-   cd ~/Documents
-   git clone https://github.com/wh1techapel/kaelo.git
-   cd kaelo
-   ```
-
-   Saat diminta, **Username** diisi username GitHub-mu dan **Password** diisi token tadi. Mac menyimpannya di Keychain, jadi tidak ditanya lagi.
-
-### 3. Virtual environment dan paket
-
-```bash
-python3.14 -m venv .venv
-source .venv/bin/activate
-python -m pip install --upgrade pip==26.3
-python -m pip install -r requirements.txt
-```
-
-Di Mac otomatis terpasang PySide6 6.11 dan pyobjc (D-021 di `docs/DECISIONS.md`). Setiap membuka Terminal baru, masuk lagi ke folder dan aktifkan venv:
-
-```bash
-cd ~/Documents/kaelo
-source .venv/bin/activate
-```
-
-### 4. File `.env` dengan key baru
-
-Buat **key baru** khusus iMac di [Google AI Studio](https://aistudio.google.com/), jangan memakai ulang key dari Windows, supaya masing-masing bisa dicabut sendiri. Khusus pengguna 18+.
-
-```bash
-cp .env.example .env
-open -e .env
-```
-
-Di TextEdit isi `KAELO_PROVIDER=gemini` dan `GEMINI_API_KEY=` dengan key baru, tanpa tanda kutip dan tanpa spasi. Simpan (Cmd+S) lalu tutup. Jangan tempel key di chat atau commit.
-
-### 5. Izin Perekaman Layar
-
-Kaelo dijalankan dari Terminal, jadi yang diberi izin adalah **Terminal**.
-
-1. Munculkan dialog izin:
-
-   ```bash
-   PYTHONPATH=src python -m kaelo.doctor --request-permission
-   ```
-
-2. Di dialog macOS pilih **Open System Settings**. Atau buka sendiri **System Settings > Privacy & Security > Screen Recording** (Pengaturan Sistem > Privasi & Keamanan > Perekaman Layar).
-3. Nyalakan **Terminal**. Kalau macOS menawarkan **Quit & Reopen**, terima.
-4. Tutup Terminal sepenuhnya (Cmd+Q), buka lagi, lalu masuk ke folder dan aktifkan venv seperti di langkah 3.
-
-### 6. Cek, lalu jalankan
-
-Buka satu aplikasi lain dulu, misalnya Safari, lalu:
-
-```bash
-PYTHONPATH=src python -m kaelo.doctor --capture
-```
-
-Hasil yang benar diakhiri `Hasil: semua siap.` Baris **GAGAL** atau **CEK** selalu disertai cara memperbaikinya. Gambar uji hanya ada di memori dan langsung dibuang.
-
-Jalankan Kaelo:
-
-```bash
-PYTHONPATH=src python -m kaelo.main
-```
-
-Tutup dengan tombol merah di kiri atas, Cmd+Q, atau Ctrl+C di Terminal.
-
-### Memperbarui
-
-```bash
-cd ~/Documents/kaelo
-source .venv/bin/activate
-git pull
-python -m pip install -r requirements.txt
-```
-
-### Bedanya dengan Windows
-
-- Kaelo membawa **aplikasinya** ke depan, bukan satu jendela. Kalau aplikasinya punya beberapa jendela, klik jendela yang dipilih supaya di depan.
-- Jendela yang diperkecil ke Dock, aplikasi yang disembunyikan (Cmd+H), dan jendela di Space lain sama-sama dianggap tidak terlihat. Buka sendiri jendelanya, lalu Lanjutkan.
-- Pengaturan sistem "Reduce motion" belum terbaca (Qt 6.11). Matikan animasi lewat **Pengaturan** Kaelo.
-- Keychain Access, aplikasi Passwords, dialog password sistem, dan pengelola password versi Mac tidak pernah dilihat.
+Panduan lengkap Mac ada di **[MAC.md](MAC.md)**: memasang Python 3.14 dan Git, clone dengan token GitHub, lokasi `.env` untuk key Gemini, izin Perekaman Layar, diagnosis, dan cara menjalankan.
 
 ## Diagnosis
 
@@ -274,21 +168,7 @@ python -m pip install -r requirements.txt
 
 **Lingkaran meleset.** Tekan **Periksa lagi**, atau tanya "tombolnya yang mana?" di Tanya Kaelo.
 
-### Di Mac
-
-**`python3.14: command not found`.** Python dari python.org belum terpasang, atau Terminal dibuka sebelum pemasangan selesai. Pasang lagi, lalu buka Terminal baru.
-
-**`xcrun: error: invalid active developer path`.** Command Line Tools belum terpasang. Jalankan `xcode-select --install`.
-
-**Clone ditolak (`Authentication failed`).** Password akun tidak bisa dipakai, pakai token (langkah 2). Kalau token lama tersimpan dan sudah kedaluwarsa, hapus entri `github.com` di aplikasi Keychain Access, lalu clone lagi.
-
-**"Mac ini belum mengizinkan Kaelo melihat layar".** Izin Perekaman Layar untuk Terminal belum menyala, atau Terminal belum dibuka ulang setelah izin diberikan. Ulangi langkah 5. Cek dengan `PYTHONPATH=src python -m kaelo.doctor`.
-
-**Terminal tidak ada di daftar Perekaman Layar.** Jalankan `PYTHONPATH=src python -m kaelo.doctor --request-permission` sekali, lalu buka lagi daftarnya.
-
-**`No module named kaelo` di Mac.** Perintahnya harus diawali `PYTHONPATH=src` dan dijalankan dari folder `kaelo`.
-
-**Diagnosis menulis "Gambar ... tampak kosong".** Izinnya belum aktif untuk proses ini. Tutup Terminal dengan Cmd+Q, buka lagi, lalu jalankan ulang.
+Masalah khusus Mac ada di [MAC.md](MAC.md#troubleshooting).
 
 ## Privasi, biaya, dan batasan
 

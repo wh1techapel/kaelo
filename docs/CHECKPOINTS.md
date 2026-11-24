@@ -30,7 +30,7 @@ Status: `PASS`, `PARTIAL`, `BLOCKED`, atau `NOT STARTED`.
 
 ### Yang dibuat
 
-- README: tabel kebutuhan Windows dan macOS, bagian **Pasang di iMac** (Command Line Tools, Python 3.14 dan Install Certificates, token GitHub fine-grained hanya baca, venv, `.env` dengan key baru, izin Perekaman Layar untuk Terminal, `kaelo.doctor --capture`, menjalankan, memperbarui), bedanya dengan Windows, Diagnosis, dan troubleshooting Mac.
+- `MAC.md` (ditautkan dari README): cara menjalankan, lokasi `.env` (`~/Documents/kaelo/.env`), lalu bagian pasang (Command Line Tools, Python 3.14 dan Install Certificates, token GitHub fine-grained hanya baca, venv, `.env` dengan key baru, izin Perekaman Layar untuk Terminal, `kaelo.doctor --capture`, menjalankan, memperbarui), bedanya dengan Windows, Diagnosis, dan troubleshooting Mac.
 - File izin di Mac kini di `~/Library/Application Support/Kaelo`, bukan folder bergaya Windows di home.
 
 ### Bukti validasi
@@ -42,7 +42,7 @@ Status: `PASS`, `PARTIAL`, `BLOCKED`, atau `NOT STARTED`.
 
 ### Cek manual pemilik di iMac
 
-1. Ikuti **Pasang di iMac** di README dari langkah 1 sampai 6.
+1. Ikuti `MAC.md` dari langkah 1 sampai 6.
 2. `PYTHONPATH=src python -m kaelo.doctor --capture` berakhir `Hasil: semua siap.`
 3. Kaelo terbuka, title bar gelap, dan panduan di Safari menandai tombol di posisi yang benar.
 4. Klik di Safari, Kaelo lanjut sendiri. Return di Riwayat membuka percakapan.
