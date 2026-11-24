@@ -21,10 +21,32 @@ Status: `PASS`, `PARTIAL`, `BLOCKED`, atau `NOT STARTED`.
 | CP8 | Verification & recovery (umum) | PARTIAL: implementasi dan uji selesai, menunggu cek manual | D-019 |
 | CP9 | Privacy, reliability, QA | PARTIAL: implementasi dan uji otomatis selesai, menunggu uji manual pemilik | D-020 |
 | CP10 | Packaging & pilot | NOT STARTED | - |
-| M1 | macOS: lapisan platform | PARTIAL: implementasi dan uji logika di Windows selesai, belum dijalankan di Mac | D-021 |
-| M2 | macOS: izin dan alat cek | PARTIAL: implementasi dan uji di Windows selesai, belum dijalankan di Mac | D-022 |
-| M3 | macOS: test dan CI | PARTIAL: penanda, test Mac, dan workflow selesai, CI belum dijalankan (butuh push) | D-023 |
-| M4 | macOS: panduan pasang di iMac | NOT STARTED | - |
+| M1 | macOS: lapisan platform | PARTIAL: lolos CI macOS 15 Intel, belum dicoba di iMac | D-021 |
+| M2 | macOS: izin dan alat cek | PARTIAL: lolos CI macOS 15 Intel, dialog izin dan capture asli belum dicoba di iMac | D-022 |
+| M3 | macOS: test dan CI | PASS: CI hijau di Windows dan macOS 15 Intel, PR #1 di-merge | D-023 |
+| M4 | macOS: panduan pasang di iMac | PARTIAL: README selesai, menunggu dicoba pemilik di iMac | D-021 |
+
+## M4: macOS, panduan pasang di iMac (24 November 2026)
+
+### Yang dibuat
+
+- README: tabel kebutuhan Windows dan macOS, bagian **Pasang di iMac** (Command Line Tools, Python 3.14 dan Install Certificates, token GitHub fine-grained hanya baca, venv, `.env` dengan key baru, izin Perekaman Layar untuk Terminal, `kaelo.doctor --capture`, menjalankan, memperbarui), bedanya dengan Windows, Diagnosis, dan troubleshooting Mac.
+- File izin di Mac kini di `~/Library/Application Support/Kaelo`, bukan folder bergaya Windows di home.
+
+### Bukti validasi
+
+| Pemeriksaan | Hasil |
+|---|---|
+| Regresi penuh di Windows | PASS, 1307 passed, 9 skipped, `pip check` bersih |
+| Langkah README di iMac sungguhan | Belum: dijalankan pemilik |
+
+### Cek manual pemilik di iMac
+
+1. Ikuti **Pasang di iMac** di README dari langkah 1 sampai 6.
+2. `PYTHONPATH=src python -m kaelo.doctor --capture` berakhir `Hasil: semua siap.`
+3. Kaelo terbuka, title bar gelap, dan panduan di Safari menandai tombol di posisi yang benar.
+4. Klik di Safari, Kaelo lanjut sendiri. Return di Riwayat membuka percakapan.
+5. Laporkan baris GAGAL atau CEK dari diagnosis bila ada.
 
 ## M3: macOS, test dan CI (24 November 2026)
 

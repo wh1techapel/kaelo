@@ -351,3 +351,21 @@ def test_without_auto_mode_chat_still_replies(qapp: QApplication, auto: Auto) ->
 
     assert auto.controller.state is State.IDLE
     assert len(kaelo_replies(auto)) == 1  # balasan biasa, bukan panduan
+
+
+@pytest.mark.parametrize(
+    ("platform", "parts"),
+    [
+        ("darwin", ("Library", "Application Support", "Kaelo", "consent.json")),
+        ("win32", ("Kaelo", "consent.json")),
+    ],
+)
+def test_consent_file_lives_in_the_usual_folder_of_each_system(
+    monkeypatch: pytest.MonkeyPatch, platform: str, parts: tuple[str, ...]
+) -> None:
+    from kaelo.tutor import consent_store
+
+    monkeypatch.delenv("KAELO_STATE_DIR", raising=False)
+    monkeypatch.setattr(consent_store.sys, "platform", platform)
+
+    assert consent_store.default_path().parts[-len(parts):] == parts
