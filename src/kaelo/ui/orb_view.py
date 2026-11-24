@@ -12,7 +12,7 @@ from PySide6.QtWidgets import QWidget
 
 from kaelo.ui.orb_motion import Mood, OrbMotion, Spring
 from kaelo.ui.orb_painter import OrbShape, paint_orb, paint_outline
-from kaelo.ui.theme import is_high_contrast
+from kaelo.ui.theme import is_high_contrast, motion_allowed, on_motion_preference_changed
 
 FAST_FRAME_MS = 16  # 60 FPS selama berkedip, melirik, bereaksi, dan berpindah
 CALM_FRAME_MS = 50  # 20 FPS saat hanya bernapas. Geraknya di bawah 3 px per frame
@@ -46,7 +46,7 @@ class OrbView(QWidget):
         # Referensi keduanya disimpan, kalau tidak objek hint ikut terhapus oleh PySide.
         self._style_hints = QGuiApplication.styleHints()
         self._accessibility = self._style_hints.accessibility()
-        self._accessibility.motionPreferenceChanged.connect(self.refresh)
+        on_motion_preference_changed(self._accessibility, self.refresh)
         QGuiApplication.instance().applicationStateChanged.connect(self.refresh)
         parent.installEventFilter(self)
 
@@ -59,7 +59,7 @@ class OrbView(QWidget):
         return (
             self._animation_allowed
             and not is_high_contrast()
-            and self._accessibility.motionPreference() == Qt.MotionPreference.NoPreference
+            and motion_allowed(self._accessibility)
             and self.isVisible()
             and not window.isMinimized()
             # Saat berpikir Kaelo membawa aplikasi pilihanmu ke depan. Justru saat itu
@@ -160,9 +160,7 @@ class OrbView(QWidget):
         if is_high_contrast():
             paint_outline(painter, area, shape, self.palette())
         else:
-            frozen = not self._animation_allowed or (
-                self._accessibility.motionPreference() != Qt.MotionPreference.NoPreference
-            )
+            frozen = not self._animation_allowed or not motion_allowed(self._accessibility)
             pose = self.motion.still_pose() if frozen else self.motion.pose()
             visible = QRectF(event.rect())
             self._light = paint_orb(painter, area, shape, pose, visible, self._light)

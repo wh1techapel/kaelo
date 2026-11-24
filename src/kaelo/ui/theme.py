@@ -4,6 +4,7 @@ Semua kode warna, ukuran teks, jarak, radius, dan shadow ada di file ini.
 Aturan pemakaiannya ada di docs/DESIGN.md.
 """
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
@@ -302,6 +303,23 @@ QComboBox::down-arrow {{ image: url("{CHEVRON_ICON.as_posix()}"); width: 12px; h
 def choose_colors(contrast: Qt.ContrastPreference) -> Colors | None:
     """Kaelo selalu Ember (D-010). None berarti High Contrast: pakai warna sistem."""
     return None if contrast == Qt.ContrastPreference.HighContrast else EMBER
+
+
+def motion_allowed(hints: object) -> bool:
+    """False bila sistem meminta gerak dikurangi. `hints` dari styleHints().accessibility().
+
+    Qt 6.11 (PySide6 di Mac, D-021) belum punya preferensi ini. Di sana hanya pengaturan
+    animasi Kaelo sendiri yang berlaku.
+    """
+    preference = getattr(hints, "motionPreference", None)
+    return preference is None or preference() == Qt.MotionPreference.NoPreference
+
+
+def on_motion_preference_changed(hints: object, slot: Callable[..., object]) -> None:
+    """Sambungkan `slot` bila Qt punya sinyal perubahan preferensi gerak (Qt 6.12+)."""
+    changed = getattr(hints, "motionPreferenceChanged", None)
+    if changed is not None:
+        changed.connect(slot)
 
 
 def is_high_contrast() -> bool:

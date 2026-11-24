@@ -241,6 +241,7 @@
 - **Identitas aplikasi:** bundle ID huruf kecil, dipetakan ke kunci yang sama dengan Windows (`com.spotify.client` menjadi `spotify`). Aplikasi privat Mac: Keychain Access, Passwords, SecurityAgent, loginwindow, dan pengelola password versi Mac.
 - **Ke depan:** aplikasinya yang diaktifkan, bukan satu jendela (tanpa Accessibility). macOS 14+ memakai aktivasi kooperatif. Jendela diperkecil, disembunyikan, dan di Space lain sama-sama `HIDDEN`.
 - **Title bar:** tampilan gelap (darkAqua) untuk seluruh aplikasi, kembali ke sistem saat High Contrast.
+- **Qt 6.11:** belum punya preferensi gerak (`motionPreference`, Qt 6.12). `theme.motion_allowed` membacanya bila ada. Di Mac hanya pengaturan animasi Kaelo sendiri yang berlaku. Ditemukan CI pertama (M3).
 - **Belum diuji di Mac:** semua panggilan pyobjc. Logikanya diuji di Windows dengan data tiruan (`tests/test_mac_screen.py`). Uji di Mac masuk M3 (CI) dan M4 (iMac).
 - **Sumber:** [Qt 6.12 macOS](https://doc.qt.io/qt-6.12/macos.html), [Qt 6.11 macOS](https://doc.qt.io/qt-6.11/macos.html), [PyObjC](https://pyobjc.readthedocs.io/en/latest/supported-platforms.html), [aktivasi kooperatif](https://developer.apple.com/documentation/appkit/passing-control-from-one-app-to-another-with-cooperative-activation), [sharing-none di macOS 15.4](https://developer.apple.com/forums/thread/792152).
 

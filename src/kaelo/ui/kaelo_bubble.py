@@ -25,7 +25,7 @@ from PySide6.QtWidgets import QWidget
 
 from kaelo.ui.orb_motion import Pose
 from kaelo.ui.orb_painter import paint_avatar, paint_avatar_outline
-from kaelo.ui.theme import HIGHLIGHT, Space, is_high_contrast, with_alpha
+from kaelo.ui.theme import HIGHLIGHT, Space, is_high_contrast, motion_allowed, with_alpha
 
 ORB = 44
 GLOW = 10
@@ -96,7 +96,7 @@ class KaeloBubble(QWidget):
             self._thinking
             and self.isVisible()
             and not is_high_contrast()
-            and self._accessibility.motionPreference() == Qt.MotionPreference.NoPreference
+            and motion_allowed(self._accessibility)
         )
 
     def _refresh(self) -> None:
