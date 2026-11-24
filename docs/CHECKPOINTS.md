@@ -30,6 +30,7 @@ Status: `PASS`, `PARTIAL`, `BLOCKED`, atau `NOT STARTED`.
 
 ### Yang dibuat
 
+- `Kaelo.command`: klik dua kali di Finder untuk menjalankan Kaelo (bisa ditaruh di Dock). Disimpan LF dan executable (`.gitattributes`).
 - `MAC.md` (ditautkan dari README): cara menjalankan, lokasi `.env` (`~/Documents/kaelo/.env`), lalu bagian pasang (Command Line Tools, Python 3.14 dan Install Certificates, token GitHub fine-grained hanya baca, venv, `.env` dengan key baru, izin Perekaman Layar untuk Terminal, `kaelo.doctor --capture`, menjalankan, memperbarui), bedanya dengan Windows, Diagnosis, dan troubleshooting Mac.
 - File izin di Mac kini di `~/Library/Application Support/Kaelo`, bukan folder bergaya Windows di home.
 

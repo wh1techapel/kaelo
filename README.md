@@ -44,7 +44,7 @@ python -m pytest
 python -m pip check
 ```
 
-Hasil yang benar di Windows: `1307 passed, 9 skipped` (9 test khusus Mac) dan `No broken requirements found.`
+Hasil yang benar di Windows: `1309 passed, 11 skipped` (11 test khusus Mac) dan `No broken requirements found.`
 
 Uji jendela asli dan matriks resolusi dijelaskan di [docs/TESTING.md](docs/TESTING.md).
 
@@ -59,7 +59,7 @@ $env:PYTHONPATH = "src"
 python -m kaelo.main
 ```
 
-Di Mac: `PYTHONPATH=src python -m kaelo.main` (lihat [MAC.md](MAC.md)).
+Di Mac: klik dua kali `Kaelo.command` (lihat [MAC.md](MAC.md)).
 
 Jendela Kaelo muncul di tengah layar. Enter mengirim, Shift+Enter membuat baris baru, Esc kembali dari Riwayat atau Pengaturan. Tanpa Gemini, jawabannya simulasi. Tutup dengan tombol X atau Ctrl+C di terminal.
 
