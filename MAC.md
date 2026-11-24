@@ -6,15 +6,20 @@ Panduan memasang dan menjalankan Kaelo di Mac dengan **macOS 13 Ventura atau leb
 
 ## Ringkas: menjalankan Kaelo
 
-Setelah pemasangan di bawah selesai, setiap kali mau memakai Kaelo cukup ini:
+Setelah pemasangan di bawah selesai, buka Finder > **Documents** > **kaelo**, lalu **klik dua kali `Kaelo.command`**. Terminal terbuka sendiri dan Kaelo muncul. Tidak perlu mengetik perintah.
 
-```bash
-cd ~/Documents/kaelo
-source .venv/bin/activate
-PYTHONPATH=src python -m kaelo.main
-```
+Supaya lebih cepat:
 
-Tutup dengan tombol merah di kiri atas, Cmd+Q, atau Ctrl+C di Terminal.
+- **Dock:** seret `Kaelo.command` ke Dock, di sisi kanan dekat Trash. Sesudahnya cukup sekali klik.
+- **Ketik `kaelo` di Terminal:** jalankan sekali perintah ini, lalu buka Terminal baru:
+
+  ```bash
+  echo "alias kaelo='~/Documents/kaelo/Kaelo.command'" >> ~/.zshrc
+  ```
+
+Pertama kali, macOS mungkin bertanya apakah Terminal boleh membuka folder Documents. Pilih **OK**.
+
+Tutup Kaelo dengan tombol merah di kiri atas, Cmd+Q, atau Ctrl+C di Terminal. Jendela Terminal boleh ditutup sesudahnya.
 
 ## Lokasi file `.env`
 
@@ -129,10 +134,10 @@ PYTHONPATH=src python -m kaelo.doctor --capture
 
 Hasil yang benar diakhiri `Hasil: semua siap.` Baris **GAGAL** atau **CEK** selalu disertai cara memperbaikinya. Gambar uji hanya ada di memori dan langsung dibuang.
 
-Jalankan Kaelo:
+Jalankan Kaelo dengan klik dua kali `Kaelo.command` di folder `kaelo`, atau dari Terminal:
 
 ```bash
-PYTHONPATH=src python -m kaelo.main
+./Kaelo.command
 ```
 
 Header Kaelo menulis "AI: Gemini (...)" kalau `.env` sudah benar. Kalau menulis "Mode demo", alasannya ada di Pengaturan.
@@ -174,7 +179,11 @@ Memeriksa macOS, Python, venv, paket, Qt, `.env` (key tidak ditampilkan), izin P
 
 **Clone ditolak (`Authentication failed`).** Password akun tidak bisa dipakai, pakai token (langkah 2). Kalau token lama tersimpan dan sudah kedaluwarsa, hapus entri `github.com` di aplikasi Keychain Access, lalu clone lagi.
 
-**`No module named kaelo`.** Perintahnya harus diawali `PYTHONPATH=src` dan dijalankan dari folder `~/Documents/kaelo`.
+**`No module named kaelo`.** Perintahnya harus diawali `PYTHONPATH=src` dan dijalankan dari folder `~/Documents/kaelo`. `Kaelo.command` sudah melakukan keduanya.
+
+**`Kaelo.command` tidak mau dibuka ("permission denied" atau terbuka di TextEdit).** Jalankan sekali `chmod +x ~/Documents/kaelo/Kaelo.command`, lalu klik dua kali lagi.
+
+**`Kaelo.command` menulis "Kaelo belum terpasang di folder ini".** Langkah 3 (venv dan paket) belum dikerjakan di folder itu.
 
 **Header menulis "Mode demo" padahal `.env` sudah diisi.** Pastikan file bernama persis `.env` (bukan `.env.txt`) di `~/Documents/kaelo`, isinya `KAELO_PROVIDER=gemini`, dan key tidak diberi tanda kutip. `PYTHONPATH=src python -m kaelo.doctor` menulis alasannya.
 

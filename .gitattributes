@@ -1,0 +1,3 @@
+# Skrip Mac harus LF, walau di-commit dari Windows dengan core.autocrlf.
+*.command text eol=lf
+*.sh text eol=lf
