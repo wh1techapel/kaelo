@@ -38,6 +38,7 @@ class TargetWatcher(QObject):
         self._state = WindowState(Problem.GONE)
         self._presence = Presence.UNKNOWN
         self._away = 0
+        self._title = ""
         self._timer = QTimer(self)
         self._timer.setInterval(INTERVAL_MS)
         self._timer.timeout.connect(self.check)
@@ -49,6 +50,11 @@ class TargetWatcher(QObject):
     @property
     def state(self) -> WindowState:
         return self._state
+
+    @property
+    def title(self) -> str:
+        """Judul jendela target sekarang. Hanya dibaca di sini untuk peringatan layar sensitif."""
+        return self._title
 
     @property
     def watching(self) -> bool:
@@ -68,6 +74,7 @@ class TargetWatcher(QObject):
         self._target = None
         self._presence = Presence.UNKNOWN
         self._away = 0
+        self._title = ""
 
     def check(self) -> None:
         if self._target is None:
@@ -81,9 +88,11 @@ class TargetWatcher(QObject):
         else:
             self._away = 0
         moved = state.rect != self._state.rect or state.problem != self._state.problem
-        if presence is self._presence and not moved:
+        title = self._windows.window_title(self._target) if state.problem is None else self._title
+        renamed = title != self._title
+        if presence is self._presence and not moved and not renamed:
             return
-        self._state, self._presence = state, presence
+        self._state, self._presence, self._title = state, presence, title
         self.changed.emit()
 
     def _presence_now(self, state: WindowState) -> Presence:

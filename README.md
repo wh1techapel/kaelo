@@ -2,7 +2,7 @@
 
 AI Visual Tutor untuk Windows. Kaelo menyorot tombol yang perlu diklik, dan pengguna tetap melakukan klik sendiri.
 
-> **Status: Experimental, CP6 + revisi R.1 sampai R.4.** Kaelo bisa memandu di jendela aplikasi apa pun. Dengan Gemini, cukup ketik tujuanmu di chat: Kaelo menebak aplikasinya, melihat jendelanya, dan menandai satu langkah setiap kali. Tanpa key, panduan memakai 6 langkah demo.
+> **Status: Experimental, CP9 (siap untuk pengguna uji 18+).** Kaelo bisa memandu di jendela aplikasi apa pun. Dengan Gemini, cukup ketik tujuanmu di chat: Kaelo menebak aplikasinya, melihat jendelanya, menandai satu langkah setiap kali, lanjut sendiri setelah kamu klik, dan menjawab pertanyaanmu. Tanpa key, panduan memakai 6 langkah demo.
 
 ## Dokumen
 
@@ -17,7 +17,7 @@ AI Visual Tutor untuk Windows. Kaelo menyorot tombol yang perlu diklik, dan peng
 - Windows 11 64-bit
 - Python 3.14 64-bit dari [python.org](https://www.python.org/downloads/windows/), diuji dengan 3.14.7
 - Git
-- OBS Studio dan webcam, untuk checkpoint berikutnya
+- Untuk mode AI: API key Gemini (pengguna 18+)
 
 ## Setup
 
@@ -39,7 +39,7 @@ python -m pytest
 python -m pip check
 ```
 
-Hasil yang benar: `1196 passed` dan `No broken requirements found.`
+Hasil yang benar: `1228 passed` dan `No broken requirements found.`
 
 Uji jendela asli dan matriks resolusi dijelaskan di [docs/TESTING.md](docs/TESTING.md).
 
@@ -54,7 +54,7 @@ $env:PYTHONPATH = "src"
 python -m kaelo.main
 ```
 
-Jendela Kaelo muncul di tengah layar. Enter mengirim, Shift+Enter membuat baris baru, Esc kembali dari Riwayat atau Pengaturan. Jawaban masih simulasi. Tutup dengan tombol X atau Ctrl+C di terminal.
+Jendela Kaelo muncul di tengah layar. Enter mengirim, Shift+Enter membuat baris baru, Esc kembali dari Riwayat atau Pengaturan. Tanpa Gemini, jawabannya simulasi. Tutup dengan tombol X atau Ctrl+C di terminal.
 
 Animasi bola berhenti sendiri saat Kaelo tidak aktif, dan bisa dimatikan di Pengaturan. Tampilan selalu gelap (Ember), kecuali High Contrast Windows aktif.
 
@@ -82,7 +82,17 @@ Dengan Gemini, **ketik tujuanmu di chat**, misalnya "Gimana cara pause lagu di S
 
 Kaelo membawa jendela pilihanmu ke depan dan melingkari tombolnya. Kalau kamu pindah ke aplikasi lain, lingkarannya hilang dan Kaelo mengecil menjadi bola kecil. Klik bolanya untuk kembali. Lingkaran ikut bergeser saat jendelanya dipindah.
 
-Dengan Gemini, compact punya **Sudah kuklik** (Kaelo melihat lagi dan memberi langkah berikutnya) dan **Periksa lagi**. Setiap tekan sekitar Rp25 pada paket berbayar, maksimal 20 permintaan per sesi sebelum Kaelo bertanya.
+Tombol di compact saat memakai Gemini:
+
+| Tombol | Fungsi |
+|---|---|
+| **Sudah kuklik** | Cadangan bila Kaelo belum lanjut sendiri setelah kamu klik |
+| **Periksa lagi** | Kaelo melihat lagi langkah yang sama, misalnya bila lingkarannya meleset |
+| **Tidak ketemu** | Kaelo mencari cara lain untuk menunjukkan elemennya |
+| **Ya, berhasil** / **Belum** | Muncul saat Kaelo belum bisa memastikan hasilnya sendiri |
+| **Jeda** / **Akhiri** | Berhenti melihat dan mengirim. Akhiri menutup panduan dan menulis ringkasannya |
+
+Setiap langkah, jawaban, atau pemeriksaan ulang adalah satu permintaan AI (sekitar Rp25 pada paket berbayar). Paling banyak 20 permintaan per sesi sebelum Kaelo bertanya. Total sejak Kaelo dibuka ada di **Pengaturan > Pemakaian AI**.
 
 ### Simulasi panduan (tanpa key)
 
@@ -131,9 +141,37 @@ Klik **DEBUG: tampilkan highlight contoh**. Klik dan scroll di area highlight ha
 
 **`python` memakai versi yang salah.** Venv belum aktif. Aktifkan dulu atau pakai perintah langsung di atas.
 
+**Header menulis "Mode demo" padahal sudah mengisi `.env`.** Buka Pengaturan. Alasannya tertulis di Provider AI, misalnya `GEMINI_API_KEY` masih kosong.
+
+**"Gemini sedang sibuk melayani banyak orang".** Server Gemini menolak sementara (503). Kaelo sudah mencoba sekali lagi otomatis. Tunggu sebentar lalu tekan Coba lagi.
+
+**"Kuota atau batas kecepatan Gemini habis".** Paket gratis punya batas per menit dan per hari. Tunggu, atau aktifkan billing di Google AI Studio.
+
+**Kaelo tidak lanjut sendiri setelah klik.** Perubahannya mungkin terlalu kecil, atau aplikasinya baru berubah lebih dari 3 detik kemudian. Tekan **Sudah kuklik**. Pastikan "Lanjut sendiri setelah kamu klik" aktif di Pengaturan.
+
+**"Ada jendela lain di atasnya".** Kaelo hanya melihat jendela yang tidak tertutup aplikasi lain. Klik jendela aplikasinya supaya di depan, lalu Coba lagi.
+
+**Lingkaran meleset.** Tekan **Periksa lagi**, atau tanya "tombolnya yang mana?" di Tanya Kaelo.
+
 ## Privasi, biaya, dan batasan
 
+### Alur data
+
+| Data | Di mana | Dikirim ke Gemini? |
+|---|---|---|
+| Gambar jendela aplikasi yang dipandu | Memori, dibuang setelah dipakai | Ya: saat panduan mulai, saat tampilan berubah setelah kamu klik, saat Sudah kuklik, Periksa lagi, Tidak ketemu, atau Tanya Kaelo |
+| Gambar kecil untuk deteksi klik (sekali per detik) | Memori, langsung dibuang | Tidak |
+| Tujuan dan pertanyaan yang kamu ketik | Memori, hilang saat Kaelo ditutup | Ya, bersama gambarnya |
+| Judul dan daftar jendela | Hanya dibaca di komputer ini | Tidak |
+| Waktu input terakhir (bukan isi atau posisi) | Dibaca saat menunggu klik | Tidak |
+| Tanda izin (`consent.json`: versi, jenis, tanggal) | `%APPDATA%\Kaelo` | Tidak |
+| Log | Terminal, hanya state, jenis error, dan durasi | Tidak |
+
+### Ketentuan
+
 - Tanpa key, Kaelo tidak memanggil API dan tidak ada biaya. Dengan Gemini, gambar jendela aplikasi yang dipandu dikirim hanya selama panduan, setelah izin (sekali, bisa dicabut).
+- Kaelo tidak pernah mengklik, mengetik, membuka aplikasi, atau menjalankan perintah. Keluaran AI hanya teks dan kotak.
+- Pengelola password dan layar keamanan Windows tidak pernah dilihat. Bila judul jendela tampak seperti layar login, password, atau pembayaran, Kaelo memperingatkan. Banyak aplikasi tidak mengubah judulnya, jadi tekan **Jeda** sendiri sebelum memasukkan data rahasia.
 - Tebakan aplikasi dari tujuanmu dibuat di komputer ini. Daftar dan judul jendela tidak dikirim.
 - Satu-satunya file yang ditulis Kaelo adalah tanda izin (`consent.json`), tanpa tujuan, judul, atau gambar.
 - Overlay tidak membaca layar, mouse, atau keyboard. Kaelo tidak memakai hook global.
@@ -142,4 +180,11 @@ Klik **DEBUG: tampilkan highlight contoh**. Klik dan scroll di area highlight ha
 - Gemini **khusus developer serta pengguna 18+**, mengikuti [terms Gemini API](https://aistudio.google.com/docs/terms).
 - Pada paket Gemini gratis, gambar yang dikirim dapat dipakai Google untuk pengembangan produk dan dibaca reviewer manusia. Paket berbayar disarankan.
 - Simpan API key hanya di `.env`. File itu sudah diabaikan Git.
-- Jangan commit screenshot pribadi.
+- Jangan commit screenshot pribadi. Alat uji di `tools/qa` bisa menyimpan gambar ke `debug/`, yang diabaikan Git.
+
+### Batasan yang diketahui
+
+- Gemini kadang menunjuk tombol yang salah atau meleset. Periksa lagi dan Tanya Kaelo membantu, tapi tidak menjamin.
+- Deteksi klik bisa terlewat untuk perubahan sangat kecil atau lambat, dan hover pada tombol yang membesar bisa terbaca sebagai klik (paling banyak 1 permintaan per langkah).
+- Peringatan layar sensitif hanya membaca judul jendela.
+- Diuji di Windows 11, satu monitor, skala 150%. Monitor kedua dan screen reader belum diuji.

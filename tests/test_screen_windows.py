@@ -52,3 +52,17 @@ def test_state_is_usable_only_without_a_problem() -> None:
 )
 def test_thin_edges_are_trimmed_to_the_monitor(rect: QRect, expected: QRect | None) -> None:
     assert fit_to_monitor(rect, OBS) == expected
+
+
+def test_real_and_fake_window_systems_implement_the_whole_protocol() -> None:
+    # Regresi CP9: window_title sempat hanya ada di Protocol, aplikasi asli crash saat mulai.
+    from screen_fakes import FakeWindows
+
+    from kaelo.screen.windows import Win32Windows, WindowSystem
+
+    names = [n for n in vars(WindowSystem) if not n.startswith("_")]
+    for cls in (Win32Windows, FakeWindows):
+        for name in names:
+            method = getattr(cls, name, None)
+            assert callable(method), f"{cls.__name__}.{name}"
+            assert method is not getattr(WindowSystem, name), f"{cls.__name__}.{name} kosong"

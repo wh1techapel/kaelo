@@ -279,7 +279,10 @@ def test_completion_shows_the_evidence_and_summary(qapp: QApplication, kaelo: Ka
     assert kaelo.compact.step_detail.text() == "Wallpaper baru terlihat."
     kaelo.compact.next_button.click()
     settle(qapp)
-    assert kaelo.session.current.messages[-1].text == "Panduan berhasil setelah 1 langkah. Kaelo melihat: Wallpaper baru terlihat."
+    assert kaelo.session.current.messages[-1].text == (
+        "Panduan berhasil setelah 1 langkah. Kaelo melihat: Wallpaper baru terlihat."
+        " Memakai 2 permintaan AI."
+    )
 
 
 def test_chat_points_to_on_screen_guidance(qapp: QApplication, kaelo: Kaelo) -> None:

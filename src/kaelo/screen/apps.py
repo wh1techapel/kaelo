@@ -4,6 +4,8 @@ Dipakai untuk tahap berpikir ("Melihat jendela Spotify") dan tanda "Kaelo meliha
 Judul jendela tidak dipakai karena bisa berisi data pribadi (D-014).
 """
 
+import re
+
 # Nama proses (huruf kecil, tanpa .exe) ke nama yang dikenal pengguna.
 KNOWN_APPS = {
     "obs64": "OBS Studio",
@@ -92,3 +94,38 @@ PRIVATE_APPS = frozenset(
 
 def is_private_app(process_name: str) -> bool:
     return app_key(process_name) in PRIVATE_APPS
+
+
+# CP9 (PRD §11.6): judul jendela yang menandakan layar login, password, atau pembayaran.
+# Judul hanya dibaca di komputer ini dan tidak pernah dikirim atau di-log (D-014). Ini usaha
+# terbaik: banyak aplikasi tidak mengubah judulnya saat menampilkan layar login.
+SENSITIVE_WORDS = (
+    "password",
+    "kata sandi",
+    "sandi",
+    "sign in",
+    "sign-in",
+    "signin",
+    "log in",
+    "login",
+    "log on",
+    "otp",
+    "kode verifikasi",
+    "verification code",
+    "two-factor",
+    "2fa",
+    "authentication",
+    "autentikasi",
+    "authenticator",
+    "payment",
+    "pembayaran",
+    "checkout",
+    "credit card",
+    "kartu kredit",
+    "internet banking",
+)
+
+
+def looks_sensitive(title: str) -> bool:
+    text = " ".join(title.casefold().split())
+    return any(re.search(rf"(?<!\w){re.escape(word)}(?!\w)", text) for word in SENSITIVE_WORDS)

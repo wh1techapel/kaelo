@@ -86,6 +86,8 @@ class WindowSystem(Protocol):
 
     def idle_ms(self) -> int: ...
 
+    def window_title(self, target: TargetWindow) -> str: ...
+
     def window_rect(self, handle: int) -> QRect: ...
 
 
@@ -253,6 +255,10 @@ class Win32Windows:
         if not _user32.GetLastInputInfo(ctypes.byref(info)):
             return 0  # tidak diketahui: anggap baru saja ada input, deteksi tetap berjalan
         return (_kernel32.GetTickCount() - info.dwTime) & 0xFFFFFFFF  # tahan wrap 49 hari
+
+    def window_title(self, target: TargetWindow) -> str:
+        """Judul jendela sekarang, hanya untuk pemeriksaan lokal (CP9). Tidak dikirim, tidak di-log."""
+        return _window_text(target.handle)
 
     def window_rect(self, handle: int) -> QRect:
         """Posisi jendela dalam piksel fisik. Dipakai untuk menutup jendela Kaelo sendiri."""

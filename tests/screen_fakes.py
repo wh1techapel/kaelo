@@ -28,6 +28,11 @@ class FakeWindows:
     def idle_ms(self) -> int:
         return self.idle
 
+    titles: dict[int, str] = field(default_factory=dict)
+
+    def window_title(self, target: TargetWindow) -> str:
+        return self.titles.get(target.handle, target.title)
+
     def window_rect(self, handle: int) -> QRect:
         return QRect(self.rects.get(handle, QRect()))
 

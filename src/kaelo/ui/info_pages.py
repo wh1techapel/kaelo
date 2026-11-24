@@ -21,6 +21,7 @@ SETTINGS = (
     ("Provider AI", "Mock (demo). Tidak ada API yang dipanggil."),
     ("Privasi", "Gambar jendela pilihanmu hanya diambil saat kamu minta dan tidak dikirim."),
     ("Izin panduan", "Diminta setiap kali panduan dimulai."),
+    ("Pemakaian AI", "Belum ada permintaan AI."),
     ("Penyimpanan", "Percakapan hanya di memori dan hilang saat Kaelo ditutup."),
     ("Tampilan", "Tema Ember. High Contrast Windows diikuti otomatis."),
     (

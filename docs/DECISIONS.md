@@ -218,3 +218,13 @@
   - Aturan prompt baru: kembalikan pengguna bila salah membuka menu atau dialog, jelaskan pesan error yang terlihat, dan jangan mengulang langkah yang jelas sudah selesai.
   - Ringkasan di chat menyebut hasil: berhasil (dengan bukti yang terlihat), dipastikan pengguna, tertahan (dengan alasan), atau berhenti.
 - **Tidak dikerjakan:** pemulihan khusus webcam OBS dari PRD CP8 (sumber duplikat, preview hitam). Aturan umum di atas yang menanganinya lewat Gemini.
+
+
+## D-020: Privasi, keandalan, dan biaya (CP9)
+
+- **Tanggal:** 23 November 2026
+- **Dasar:** jawaban pemilik: layar sensitif cukup diperingatkan, pemakaian AI hanya di memori, uji manual dijalankan pemilik dari daftar yang disiapkan.
+- **Audit permanen (`tests/test_audit.py`):** test gagal bila kode sumber memakai hook atau input global, mengklik atau mengetik, menjalankan proses, `eval`/`exec`, jaringan selain `google-genai`, pickle, menulis file selain `consent_store.py`, menyimpan gambar selain ke memori, memasukkan isi pengguna ke log, atau merender teks sebagai HTML.
+- **Layar sensitif (PRD §11.6):** judul jendela target dibaca lokal sekitar 7 kali per detik (tidak dikirim, tidak di-log). Bila tampak login, password, OTP, atau pembayaran, compact memperingatkan sekali. Panduan tetap berjalan. README meminta pengguna menekan Jeda sendiri, karena banyak aplikasi tidak mengubah judulnya.
+- **Pemakaian:** ringkasan sesi menyebut jumlah permintaan AI. Pengaturan > Pemakaian AI menghitung sejak Kaelo dibuka, dengan perkiraan Rp25 per permintaan pada paket berbayar, atau catatan batas dan pelatihan pada paket gratis. Tidak ada file baru.
+- **Keandalan:** Stop saat berpikir atau menjawab membuang jawaban yang terlambat, Jeda menghentikan pengambilan gambar dan pengiriman, dan setiap jenis error menyisakan Coba lagi. Semua diuji di `tests/test_reliability.py`.

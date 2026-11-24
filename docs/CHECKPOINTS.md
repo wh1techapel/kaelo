@@ -19,12 +19,51 @@ Status: `PASS`, `PARTIAL`, `BLOCKED`, atau `NOT STARTED`.
 | CP7 | Adaptive loop: lanjut sendiri setelah klik | PARTIAL: implementasi dan uji selesai, menunggu cek manual pemilik | D-018 |
 | Tanya Kaelo | Pertanyaan di compact dijawab AI | PARTIAL: implementasi dan uji selesai, menunggu cek manual | D-019 |
 | CP8 | Verification & recovery (umum) | PARTIAL: implementasi dan uji selesai, menunggu cek manual | D-019 |
-| CP9 | Privacy, reliability, QA | NOT STARTED | - |
+| CP9 | Privacy, reliability, QA | PARTIAL: implementasi dan uji otomatis selesai, menunggu uji manual pemilik | D-020 |
 | CP10 | Packaging & pilot | NOT STARTED | - |
 
 ## CP2-R: posisi terakhir (22 November 2026)
 
 Baca `docs/CP2-R.md` dan `docs/TESTING.md` sebelum bekerja. CP2 dan R.2 sampai R.6 sudah dibangun dan diuji otomatis, termasuk di jendela asli. Sisanya cek manual pemilik di bawah. Harness **belum ada**. State panduan mock ada di `tutor/controller.py`, percakapan di `tutor/session.py`. Klik fisik menembus overlay belum dikonfirmasi pemilik: wajib PASS sebelum CP5 (PRD CP2: critical). CP3 dimulai lebih dulu atas persetujuan pemilik (D-013).
+
+## CP9: Privasi, keandalan, biaya, QA (23 November 2026)
+
+Keputusan ada di D-020.
+
+### Bukti validasi
+
+| Pemeriksaan | Hasil |
+|---|---|
+| `python -m pytest` | PASS, 1228 test |
+| Audit kode permanen: hook, input, proses, eval, jaringan, tulis file, simpan gambar, isi log, HTML | PASS, 11 test |
+| Stop saat berpikir dan saat menjawab, Jeda, 6 jenis error dengan Coba lagi | PASS |
+| Peringatan layar sensitif dan teks pemakaian | PASS |
+| `.env` dan `debug/` diabaikan Git, `.env.example` tanpa key | PASS |
+| `qa_realwin.py`, `run_matrix.py` | PASS: realwin 92 dari 92, tracking 15 dari 15, CP7 tiruan PASS, matriks 306 dari 306 |
+| Uji manual pemilik di bawah | NOT TESTED |
+
+### Bug yang ditemukan
+
+- `window_title` sempat tersisip di Protocol `WindowSystem`, bukan di `Win32Windows`. Aplikasi asli crash saat panduan dimulai, test palsu tidak melihatnya. Ditangkap `tests/test_main.py`, diperbaiki, dan diberi test bahwa jendela asli dan palsu memenuhi seluruh Protocol.
+
+### Uji manual pemilik
+
+Catat hasilnya di tabel ini (PASS, FAIL, atau catatan).
+
+| # | Uji | Cara | Hasil |
+|---|---|---|---|
+| 1 | Skala 100% dan 125% | Settings > Display > Scale. Jalankan Kaelo, mulai panduan, cek lingkaran tepat di tombol dan compact utuh | |
+| 2 | Pindah dan resize jendela | Saat lingkaran tampil, geser dan ubah ukuran jendela aplikasi. Lingkaran ikut, atau tekan Periksa lagi bila meleset setelah resize | |
+| 3 | OBS bahasa Indonesia | OBS > Settings > General > Language: Indonesia. Tujuan "tambah webcam di OBS". Instruksi memakai nama menu yang terlihat | |
+| 4 | Layout OBS berbeda | Pindahkan dock Sources, ulangi uji 3 | |
+| 5 | Lanjut sendiri | Klik tombol yang dilingkari tanpa Sudah kuklik. Kaelo lanjut dalam beberapa detik | |
+| 6 | Diam | Biarkan aplikasi yang beranimasi (video, lagu) 1 menit. Kaelo tidak meminta langkah sendiri, Pemakaian AI tidak bertambah | |
+| 7 | Layar sensitif | Buka halaman login di browser yang sedang dipandu. Compact memperingatkan | |
+| 8 | Internet putus | Matikan Wi-Fi, tekan Periksa lagi. Muncul pesan jaringan dan Coba lagi. Nyalakan, Coba lagi | |
+| 9 | Jendela ditutup | Tutup aplikasinya saat panduan berjalan. Kaelo menjeda dan menjelaskan | |
+| 10 | Stop saat berpikir | Tekan Akhiri saat Kaelo berpikir. Tidak ada lingkaran atau langkah yang muncul sesudahnya | |
+| 11 | Cabut izin | Pengaturan > Cabut izin. Tujuan berikutnya meminta izin lagi | |
+| 12 | Tidak ada file lain | Setelah semua uji, `%APPDATA%\Kaelo` hanya berisi `consent.json` | |
 
 ## Tanya Kaelo dan CP8 (23 November 2026)
 

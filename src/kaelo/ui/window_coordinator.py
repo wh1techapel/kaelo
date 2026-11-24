@@ -45,7 +45,7 @@ from kaelo.ai.provider import (
 )
 from kaelo.tutor.session import Role
 from kaelo.ai.worker import GuidanceWorker
-from kaelo.screen.apps import app_display_name, is_private_app
+from kaelo.screen.apps import app_display_name, is_private_app, looks_sensitive
 from kaelo.screen.capture import CaptureFailure, CaptureService
 from kaelo.screen.change_watcher import ChangeWatcher, SampleRequest
 from kaelo.screen.coordinates import bbox_to_physical, physical_to_logical
@@ -101,6 +101,24 @@ ANSWER_LIMIT = "Jatah permintaan AI sesi ini sudah habis, jadi pertanyaan ini be
 ANSWER_NO_SESSION = "Pertanyaan dijawab saat panduan berjalan. Tulis tujuanmu di jendela utama."
 ANSWER_DROPPED = "Pertanyaanmu tidak dijawab karena Kaelo pindah ke langkah berikutnya."
 POINTED_LABEL = "Ini: {label}"
+# CP9: hanya peringatan (pilihan pemilik), panduan tetap berjalan.
+# CP9: pemakaian hanya dihitung di memori, tidak disimpan ke file (pilihan pemilik).
+# Perkiraan kasar paket berbayar flash-lite: gambar, teks, dan jawaban satu permintaan.
+COST_PER_REQUEST_IDR = 25
+USAGE_NONE = "Belum ada permintaan AI sejak Kaelo dibuka."
+USAGE_FREE = (
+    "{count} permintaan AI sejak Kaelo dibuka. Paket gratis: tanpa biaya, tapi Google "
+    "membatasi jumlah per hari dan boleh memakai gambarnya untuk melatih AI."
+)
+USAGE_PAID = (
+    "{count} permintaan AI sejak Kaelo dibuka, perkiraan sekitar Rp{cost}. "
+    "Angka pasti ada di Google AI Studio."
+)
+SESSION_USAGE = " Memakai {count} permintaan AI."
+SENSITIVE_NOTICE = (
+    "Jendela ini tampaknya layar login, password, atau pembayaran. Gambarnya ikut terkirim "
+    "ke Gemini saat Kaelo melihat. Tekan Jeda bila tidak mau."
+)
 
 # Tahap berpikir yang benar-benar terjadi (R.2). Kata bergilir di atasnya hanya hiasan.
 STAGE_ACTIVATE = "Membawa {app} ke depan"
@@ -267,6 +285,8 @@ class WindowCoordinator(QObject):
         controller.step_changed.connect(self._on_pointed)
         self._question_conversation = None
         self._last_pointed = None
+        self._sensitive_warned = False
+        self._requests_before = 0  # permintaan dari sesi yang sudah berakhir
         self.watcher.changed.connect(self._on_watch)
         self.bubble.clicked.connect(self._return_to_guide)
         self._refresh_consent_status()
@@ -458,6 +478,7 @@ class WindowCoordinator(QObject):
             self._answer(ANSWER_LIMIT)
             return
         self._compact.set_usage(controller.requests_used, controller.requests_allowed)
+        self._refresh_usage()
         image, size = encode_for_ai(result.image)
         step = controller.step
         request = QuestionRequest(
@@ -699,11 +720,19 @@ class WindowCoordinator(QObject):
             self._collapse_compact()
             return
         self._expand_compact()
+        self._warn_if_sensitive()
         # Di Kaelo sendiri, highlight hanya tampil jika jendela target tidak tertutup.
         covered = presence is Presence.KAELO and state.problem is Problem.COVERED
         self._overlay.set_suppressed(covered)
         if controller.state is State.WAITING_FOR_USER and self._overlay.has_highlight:
             self._place_highlight(state)
+
+    def _warn_if_sensitive(self) -> None:
+        """Sekali setiap kali jendela target berubah menjadi layar yang tampak sensitif."""
+        sensitive = not self._demo and looks_sensitive(self.watcher.title)
+        if sensitive and not self._sensitive_warned:
+            self._compact.show_notice(SENSITIVE_NOTICE)
+        self._sensitive_warned = sensitive
 
     def _collapse_compact(self) -> None:
         if self._collapsed or not self._compact.isVisible():
@@ -769,10 +798,29 @@ class WindowCoordinator(QObject):
             self._compact.set_answering(False)
             self._compact_prepared = False
             summary = controller.summary
+            used = 0 if self._demo else controller.requests_used
+            self._requests_before += used
             if summary is not None:
-                self._main.session.add_note(summary_text(summary, self._demo))
+                usage = SESSION_USAGE.format(count=used) if used else ""
+                self._main.session.add_note(summary_text(summary, self._demo) + usage)
             self._show_main()
         self._refresh_change_watch()
+        self._refresh_usage()
+
+    def usage_text(self) -> str:
+        if self._demo:
+            return "Mode demo: tidak ada permintaan AI dan tidak ada biaya."
+        count = self._requests_before
+        if self._controller.is_active:
+            count += self._controller.requests_used
+        if count == 0:
+            return USAGE_NONE
+        if getattr(self._controller.provider, "paid", False):
+            return USAGE_PAID.format(count=count, cost=count * COST_PER_REQUEST_IDR)
+        return USAGE_FREE.format(count=count)
+
+    def _refresh_usage(self) -> None:
+        self._main.settings.set_value("Pemakaian AI", self.usage_text())
 
     def _show_step(self) -> None:
         step = self._controller.step
