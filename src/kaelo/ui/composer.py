@@ -75,7 +75,11 @@ class MessageEdit(QPlainTextEdit):
         )
         margin = self.document().documentMargin()
         padding = self.height() - self.viewport().height() if self.isVisible() else 0
-        height = ceil(shown * self.fontMetrics().lineSpacing() + 2 * margin + padding) + 1
+        # Dokumen menata baris setinggi ascent + descent. Di font dengan leading negatif
+        # (runner Windows CI) itu lebih tinggi dari lineSpacing, dan baris terakhir tergulir.
+        metrics = self.fontMetrics()
+        line = max(metrics.lineSpacing(), metrics.height())
+        height = ceil(shown * line + 2 * margin + padding) + 1
         if height != self.maximumHeight():
             self.setFixedHeight(height)
             self.height_changed.emit()

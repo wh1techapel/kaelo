@@ -43,7 +43,7 @@ Keputusan di D-023, cara pakai di `docs/TESTING.md`.
 |---|---|
 | Regresi penuh di Windows | PASS, 1300 passed, 9 skipped (test Mac) |
 | Test Mac dilewati di Windows | PASS, alasan `butuh mac` |
-| Workflow di GitHub Actions | Belum dijalankan: perlu commit, push, dan pull request |
+| Workflow di GitHub Actions, run pertama | FAIL, lalu diperbaiki: Qt 6.11 tanpa `motionPreference` (Kaelo crash di Mac), tinggi composer kurang 1 baris di font runner Windows, test title bar bergantung urutan |
 
 ### Belum diuji
 

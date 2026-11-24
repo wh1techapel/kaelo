@@ -98,15 +98,25 @@ def test_real_window_capture_when_permitted(qapp: QApplication) -> None:
     assert result.image.size() == result.rect.size()
 
 
-def test_title_bar_is_dark_on_mac(qapp: QApplication) -> None:
+def test_title_bar_is_dark_on_mac_unless_high_contrast(qapp: QApplication) -> None:
     import AppKit
 
+    from kaelo.ui.theme import HIGH_CONTRAST_PROPERTY
     from kaelo.ui.title_bar import _style_mac
 
+    app = AppKit.NSApplication.sharedApplication()
+    # Test lain bisa meninggalkan High Contrast menyala di QApplication yang sama.
+    qapp.setProperty(HIGH_CONTRAST_PROPERTY, False)
     assert _style_mac()
-    appearance = AppKit.NSApplication.sharedApplication().appearance()
-    assert appearance is not None
-    assert appearance.name() == AppKit.NSAppearanceNameDarkAqua
+    assert app.appearance() is not None
+    assert app.appearance().name() == AppKit.NSAppearanceNameDarkAqua
+
+    qapp.setProperty(HIGH_CONTRAST_PROPERTY, True)
+    try:
+        assert _style_mac()
+        assert app.appearance() is None  # ikut sistem
+    finally:
+        qapp.setProperty(HIGH_CONTRAST_PROPERTY, False)
 
 
 def test_platform_factory_picks_the_mac_layer() -> None:

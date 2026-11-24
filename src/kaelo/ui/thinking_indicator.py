@@ -31,7 +31,16 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
 
-from kaelo.ui.theme import CREAM, EMBER, ORANGE, FontSize, Space, is_high_contrast
+from kaelo.ui.theme import (
+    CREAM,
+    EMBER,
+    ORANGE,
+    FontSize,
+    Space,
+    is_high_contrast,
+    motion_allowed,
+    on_motion_preference_changed,
+)
 from kaelo.ui.widgets import TextLabel
 
 VERBS = (
@@ -223,7 +232,7 @@ class ThinkingIndicator(QWidget):
         self._clock.timeout.connect(self._tick)
         self._style_hints = QGuiApplication.styleHints()
         self._accessibility = self._style_hints.accessibility()
-        self._accessibility.motionPreferenceChanged.connect(self._refresh)
+        on_motion_preference_changed(self._accessibility, self._refresh)
         self.hide()
 
     # API
@@ -277,7 +286,7 @@ class ThinkingIndicator(QWidget):
         return (
             self._animation_allowed
             and not is_high_contrast()
-            and self._accessibility.motionPreference() == Qt.MotionPreference.NoPreference
+            and motion_allowed(self._accessibility)
             and self.isVisible()
             and not self.window().isMinimized()
         )

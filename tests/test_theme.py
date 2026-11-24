@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 from PySide6.QtCore import QEvent, QPointF, Qt
-from PySide6.QtGui import QColor, QImage, QMouseEvent, QPalette
+from PySide6.QtGui import QColor, QGuiApplication, QImage, QMouseEvent, QPalette
 from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
@@ -382,3 +382,19 @@ def test_checkbox_outline_is_visible(qapp: QApplication, stage: QWidget) -> None
     outline = [image.pixelColor(x, middle).name() for x in range(0, 6)]
 
     assert max(contrast_ratio(color, EMBER.background) for color in outline) >= 3
+
+
+# Qt 6.11 di Mac (D-021): QAccessibilityHints belum punya preferensi gerak.
+
+
+def test_motion_preference_is_optional_for_qt_611(qapp: QApplication) -> None:
+    from kaelo.ui.theme import motion_allowed, on_motion_preference_changed
+
+    class Qt611Hints:  # hanya contrastPreference, tanpa motionPreference
+        pass
+
+    assert motion_allowed(Qt611Hints())
+    on_motion_preference_changed(Qt611Hints(), lambda: None)  # tidak crash
+
+    hints = QGuiApplication.styleHints().accessibility()
+    assert isinstance(motion_allowed(hints), bool)
