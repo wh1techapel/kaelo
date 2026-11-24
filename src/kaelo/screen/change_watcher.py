@@ -50,6 +50,7 @@ class SampleRequest:
     rect: QRect  # jendela target, piksel fisik layar
     masks: tuple[QRect, ...] = ()  # jendela Kaelo, relatif ke `rect`
     focus: QRect | None = None  # kotak target langkah, relatif ke `rect`
+    window: int = 0  # jendela target, untuk grabber per jendela (macOS)
 
 
 class ChangeWatcher(QObject):
@@ -127,10 +128,10 @@ class ChangeWatcher(QObject):
     ) -> None:
         try:
             masks = list(request.masks)
-            first = self._grabber.grab(request.rect)
+            first = self._grabber.grab(request.rect, request.window)
             if self._pair_gap_s > 0:
                 time.sleep(self._pair_gap_s)  # thread latar: UI tidak ikut menunggu
-            second = self._grabber.grab(request.rect)
+            second = self._grabber.grab(request.rect, request.window)
             if first.isNull() or second.isNull():
                 raise OSError("gambar kosong")
             # Sesudah gambar kedua: klik yang jatuh di antara dua gambar ikut terhitung.

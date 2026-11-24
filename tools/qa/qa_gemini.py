@@ -73,8 +73,8 @@ def main() -> int:
     from kaelo.ai.gemini_provider import GeminiProvider, encode_for_ai
     from kaelo.ai.provider import AIError, Feedback, GuidanceRequest
     from kaelo.config import REQUEST_TIMEOUT_S, load_settings
-    from kaelo.screen.capture import CaptureService, DisplayAffinityShield, MssGrabber
-    from kaelo.screen.windows import Win32Windows
+    from kaelo.screen.capture import CaptureService, MssGrabber
+    from kaelo.screen.win32 import DisplayAffinityShield, Win32Windows
 
     settings = load_settings()
     configs = [parse_config(c, settings.gemini_model) for c in args.config or [""]]

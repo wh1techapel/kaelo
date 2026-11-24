@@ -58,16 +58,18 @@ class FakeWindows:
 class FakeGrabber:
     color: str = "#123456"
     grabbed: list[QRect] = field(default_factory=list)
+    windows: list[int] = field(default_factory=list)  # jendela yang diminta (grabber Mac)
     fail: bool = False
     # Urutan panggilan shield dan grab, untuk membuktikan Kaelo dikecualikan saat grab.
     log: list[str] | None = None
 
-    def grab(self, rect: QRect) -> QImage:
+    def grab(self, rect: QRect, window: int = 0) -> QImage:
         if self.log is not None:
             self.log.append("grab")
         if self.fail:
             raise OSError("gdi32.GetDIBits() failed")
         self.grabbed.append(QRect(rect))
+        self.windows.append(window)
         image = QImage(rect.size(), QImage.Format.Format_RGB32)
         image.fill(QColor(self.color))
         return image

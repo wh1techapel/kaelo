@@ -21,6 +21,83 @@ Status: `PASS`, `PARTIAL`, `BLOCKED`, atau `NOT STARTED`.
 | CP8 | Verification & recovery (umum) | PARTIAL: implementasi dan uji selesai, menunggu cek manual | D-019 |
 | CP9 | Privacy, reliability, QA | PARTIAL: implementasi dan uji otomatis selesai, menunggu uji manual pemilik | D-020 |
 | CP10 | Packaging & pilot | NOT STARTED | - |
+| M1 | macOS: lapisan platform | PARTIAL: implementasi dan uji logika di Windows selesai, belum dijalankan di Mac | D-021 |
+| M2 | macOS: izin dan alat cek | PARTIAL: implementasi dan uji di Windows selesai, belum dijalankan di Mac | D-022 |
+| M3 | macOS: test dan CI | PARTIAL: penanda, test Mac, dan workflow selesai, CI belum dijalankan (butuh push) | D-023 |
+| M4 | macOS: panduan pasang di iMac | NOT STARTED | - |
+
+## M3: macOS, test dan CI (24 November 2026)
+
+Keputusan di D-023, cara pakai di `docs/TESTING.md`.
+
+### Yang dibuat
+
+- Penanda `windows` dan `mac`, dilewati otomatis di sistem lain. Font Windows hanya dipasang untuk test di Windows.
+- Test alur aplikasi di `test_main.py` memakai lapisan layar dari `platform.py`, jadi jalan di Windows dan Mac.
+- `tests/test_mac_native.py`: 9 test pyobjc asli (daftar jendela, aplikasi aktif, waktu input, konversi gambar dan arah barisnya, izin, title bar gelap, pemilihan platform, diagnosis).
+- `.github/workflows/tests.yml`: Windows dan macOS 15 Intel, action di-pin ke SHA, token hanya baca.
+
+### Bukti validasi
+
+| Pemeriksaan | Hasil |
+|---|---|
+| Regresi penuh di Windows | PASS, 1300 passed, 9 skipped (test Mac) |
+| Test Mac dilewati di Windows | PASS, alasan `butuh mac` |
+| Workflow di GitHub Actions | Belum dijalankan: perlu commit, push, dan pull request |
+
+### Belum diuji
+
+- Seluruh test di macOS, termasuk test UI yang mungkin bergantung pada font Windows.
+
+## M2: macOS, izin dan alat cek (24 November 2026)
+
+Keputusan di D-022.
+
+### Yang dibuat
+
+- Pesan khusus saat izin Perekaman Layar belum ada, plus dialog izin macOS sekali per Kaelo dibuka.
+- `python -m kaelo.doctor` dengan `--request-permission` dan `--capture`.
+- Grabber Mac memeriksa izin sebelum memuat Quartz, jadi bisa diuji di Windows.
+
+### Bukti validasi
+
+| Pemeriksaan | Hasil |
+|---|---|
+| `tests/test_doctor.py` (pemeriksaan, laporan, key tidak tampil, izin diminta sekali) | PASS, 27 test |
+| `python -m kaelo.doctor` di PC Windows ini | PASS, semua OK, kode keluar 0 |
+| Regresi penuh di Windows | PASS, 1298 passed, `pip check` bersih |
+
+### Belum diuji
+
+- Dialog izin, pemeriksaan izin, jumlah jendela, waktu input, dan `--capture` di Mac sungguhan.
+
+## M1: macOS, lapisan platform (24 November 2026)
+
+Keputusan di D-021. Target iMac macOS 13 Ventura.
+
+### Yang dibuat
+
+- `screen/win32.py` (dipindah dari `windows.py` dan `capture.py`, isinya tidak berubah), `screen/mac.py`, `screen/platform.py`.
+- Mac: daftar jendela, keadaan (hilang, tersembunyi, di luar layar, tertutup), aplikasi aktif, membawa aplikasi ke depan, waktu input terakhir, judul jendela, gambar per jendela.
+- Identitas bundle ID, nama aplikasi Mac, aplikasi privat Mac, alias tujuan (Safari, Finder, Pengaturan Sistem).
+- Title bar gelap di Mac. ID taskbar Windows hanya dipanggil di Windows.
+- Requirements dengan penanda platform: Windows tidak berubah, Mac memakai PySide6 6.11.3 dan pyobjc 12.2.2.
+
+### Bukti validasi
+
+| Pemeriksaan | Hasil |
+|---|---|
+| Test logika Mac dengan data tiruan (`tests/test_mac_screen.py`) | PASS, 39 test |
+| Regresi penuh di Windows | PASS, 1271 passed, `pip check` bersih |
+| Requirements: satu versi per paket untuk Windows dan Mac | PASS, dicek dengan `packaging` |
+| Wheel Mac untuk Python 3.14 dan macOS 13 | PASS, dicek di PyPI (PySide6 `macosx_13_0`, pyobjc `macosx_10_15`) |
+
+### Belum diuji
+
+- Semua panggilan pyobjc dan Qt di Mac sungguhan: belum ada Mac di sini. Masuk M3 (CI macOS) dan M4 (iMac).
+- Waktu input terakhir tanpa izin Input Monitoring: diharapkan bisa (cara yang sama dengan Chromium), perlu dicek di iMac.
+- Overlay klik tembus dan selalu di atas di Mac.
+- Kode Kaelo dengan PySide6 6.11: dibuat dan diuji dengan 6.12. CI macOS di M3 akan memasang 6.11.
 
 ## CP2-R: posisi terakhir (22 November 2026)
 

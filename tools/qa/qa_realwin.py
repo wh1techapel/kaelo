@@ -501,7 +501,8 @@ def run() -> int:
     from PySide6.QtGui import QGuiApplication
 
     import kaelo.main as entry
-    from kaelo.screen.windows import TargetWindow, Win32Windows, WindowState
+    from kaelo.screen.win32 import Win32Windows
+    from kaelo.screen.windows import TargetWindow, WindowState
 
     # Uji alur jendela tidak bergantung pada OBS. Capture asli diuji di qa_capture.py.
     Win32Windows.find_targets = lambda self: [TargetWindow(1, 1, "OBS uji")]

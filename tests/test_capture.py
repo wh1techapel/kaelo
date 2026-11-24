@@ -75,10 +75,19 @@ def test_no_capture_without_a_consented_target(qapp: QApplication) -> None:
     assert screen.windows.inspected == []
 
 
+def test_grabber_is_told_which_window_to_take(qapp: QApplication) -> None:
+    # Grabber Mac mengambil satu jendela, bukan wilayah layar (M1).
+    screen = FakeScreen()
+
+    screen.service().capture(OBS, KAELO)
+
+    assert screen.grabber.windows == [OBS.handle]
+
+
 def test_wrong_image_size_is_refused(qapp: QApplication) -> None:
     class HalfGrabber(FakeGrabber):
-        def grab(self, rect: QRect) -> QImage:
-            return super().grab(QRect(rect.topLeft(), rect.size() / 2))
+        def grab(self, rect: QRect, window: int = 0) -> QImage:
+            return super().grab(QRect(rect.topLeft(), rect.size() / 2), window)
 
     screen = FakeScreen(grabber=HalfGrabber())
 

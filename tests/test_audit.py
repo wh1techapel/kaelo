@@ -34,6 +34,13 @@ def code_of(path: Path) -> str:
         (r"\burllib\b|\brequests\b|\bhttpx\b|\bsocket\b|http\.client",
          "Jaringan hanya lewat google-genai"),
         (r"\bpickle\b|\bshelve\b|\bmarshal\b", "Tidak ada deserialisasi yang bisa menjalankan kode"),
+        # Padanan macOS (D-021). Waktu input terakhir (SecondsSinceLastEventType) boleh.
+        (r"CGEventTap|addGlobalMonitorForEvents|mouseLocation|CGEventSourceKeyState|IOHIDManager",
+         "NFR-05 di Mac: tanpa hook dan tanpa membaca input global"),
+        (r"CGEventPost|CGEventCreate(Mouse|Keyboard)Event|AXUIElementPerformAction|CGWarpMouse",
+         "PRD §11.10 di Mac: Kaelo tidak mengklik atau mengetik"),
+        (r"\bNSTask\b|launchApplication|openApplicationAtURL|openURL|NSAppleScript|osascript",
+         "PRD §11.8 di Mac: tidak menjalankan perintah atau membuka aplikasi"),
     ],
 )
 def test_forbidden_apis_are_absent(pattern: str, why: str) -> None:

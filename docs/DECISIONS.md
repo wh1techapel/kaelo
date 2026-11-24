@@ -228,3 +228,36 @@
 - **Layar sensitif (PRD §11.6):** judul jendela target dibaca lokal sekitar 7 kali per detik (tidak dikirim, tidak di-log). Bila tampak login, password, OTP, atau pembayaran, compact memperingatkan sekali. Panduan tetap berjalan. README meminta pengguna menekan Jeda sendiri, karena banyak aplikasi tidak mengubah judulnya.
 - **Pemakaian:** ringkasan sesi menyebut jumlah permintaan AI. Pengaturan > Pemakaian AI menghitung sejak Kaelo dibuka, dengan perkiraan Rp25 per permintaan pada paket berbayar, atau catatan batas dan pelatihan pada paket gratis. Tidak ada file baru.
 - **Keandalan:** Stop saat berpikir atau menjawab membuang jawaban yang terlambat, Jeda menghentikan pengambilan gambar dan pengiriman, dan setiap jenis error menyisakan Coba lagi. Semua diuji di `tests/test_reliability.py`.
+
+## D-021: macOS untuk iMac (M1)
+
+- **Tanggal:** 24 November 2026
+- **Dasar:** rencana M1 sampai M4 dari pemilik dan jawabannya: iMac memakai macOS 13 Ventura, aplikasi dibawa ke depan tanpa izin Accessibility, title bar selalu gelap.
+- **Menggantikan:** non-goal "Cross-platform macOS" di PRD §3.2. Windows tetap platform utama.
+- **Target:** macOS 13 Ventura atau lebih baru, Python 3.14. Di Mac dipakai PySide6-Essentials 6.11.3, karena Qt 6.12 butuh macOS 14. Windows tetap 6.12.0. pyobjc 12.2.2 (Cocoa, Quartz) hanya terpasang di Mac.
+- **Struktur:** tipe bersama di `screen/windows.py`, Win32 di `screen/win32.py`, macOS di `screen/mac.py`, dipilih `screen/platform.py`. Grabber kini menerima ID jendela target.
+- **Satuan Mac:** point layar global, `WindowState.scale` = 1, dan gambar diambil pada resolusi nominal (1 piksel per point). Gemini menerima paling besar 1600 px per sisi, jadi detail Retina tidak hilang berarti.
+- **Capture Mac:** satu jendela lewat `CGWindowListCreateImage` (masih tersedia di macOS 13). Jendela Kaelo dan overlay tidak ikut, jadi tidak perlu disembunyikan. Tanpa izin Screen Recording capture ditolak, bukan mengirim gambar kosong.
+- **Identitas aplikasi:** bundle ID huruf kecil, dipetakan ke kunci yang sama dengan Windows (`com.spotify.client` menjadi `spotify`). Aplikasi privat Mac: Keychain Access, Passwords, SecurityAgent, loginwindow, dan pengelola password versi Mac.
+- **Ke depan:** aplikasinya yang diaktifkan, bukan satu jendela (tanpa Accessibility). macOS 14+ memakai aktivasi kooperatif. Jendela diperkecil, disembunyikan, dan di Space lain sama-sama `HIDDEN`.
+- **Title bar:** tampilan gelap (darkAqua) untuk seluruh aplikasi, kembali ke sistem saat High Contrast.
+- **Belum diuji di Mac:** semua panggilan pyobjc. Logikanya diuji di Windows dengan data tiruan (`tests/test_mac_screen.py`). Uji di Mac masuk M3 (CI) dan M4 (iMac).
+- **Sumber:** [Qt 6.12 macOS](https://doc.qt.io/qt-6.12/macos.html), [Qt 6.11 macOS](https://doc.qt.io/qt-6.11/macos.html), [PyObjC](https://pyobjc.readthedocs.io/en/latest/supported-platforms.html), [aktivasi kooperatif](https://developer.apple.com/documentation/appkit/passing-control-from-one-app-to-another-with-cooperative-activation), [sharing-none di macOS 15.4](https://developer.apple.com/forums/thread/792152).
+
+## D-022: Izin layar dan perintah diagnosis (M2)
+
+- **Tanggal:** 24 November 2026
+- **Dasar:** M2 dari pemilik: pesan jelas saat izin Screen Recording belum ada, dan perintah diagnosis untuk iMac.
+- **Kegagalan baru:** `CaptureFailure.NO_PERMISSION`. Grabber Mac melempar `ScreenPermissionDenied`, CaptureService mengubahnya menjadi pesan yang menyebut letak pengaturan (Pengaturan Sistem > Privasi & Keamanan > Perekaman Layar), aplikasi yang dinyalakan (biasanya Terminal), dan bahwa Terminal serta Kaelo harus dibuka ulang. Pesan yang sama dipakai di panduan AI, Tanya Kaelo, dan Ambil contoh layar.
+- **Dialog izin:** saat izin belum ada, Kaelo meminta izin lewat dialog macOS sekali per Kaelo dibuka (`CGRequestScreenCaptureAccess`). Kaelo tidak membuka Pengaturan Sistem sendiri, sesuai audit (tidak membuka aplikasi).
+- **Kenapa Terminal:** Kaelo dijalankan dengan Python dari terminal, dan macOS memberi izin ke aplikasi terminal itu. Diagnosis membaca `__CFBundleIdentifier` atau `TERM_PROGRAM` untuk menyebut namanya.
+- **Diagnosis:** `python -m kaelo.doctor` hanya membaca: sistem, Python, venv, paket dibanding `requirements.txt`, Qt, `.env` (key tidak pernah ditampilkan), dan di Mac izin, jumlah jendela (tanpa judul), serta waktu input terakhir. `--request-permission` memunculkan dialog izin. `--capture` mengambil satu gambar jendela teratas, hanya di memori, lalu melaporkan ukuran dan apakah gambarnya kosong. Kode keluar 1 bila ada yang GAGAL.
+
+## D-023: Test lintas sistem dan CI (M3)
+
+- **Tanggal:** 24 November 2026
+- **Dasar:** M3 dari pemilik: test bagian macOS yang bisa jalan di Windows, test khusus Windows ditandai, dan GitHub Actions menjalankan test di macOS.
+- **Penanda:** `windows` dan `mac` di `pytest.ini`, dilewati otomatis di sistem lain. Test alur aplikasi di `test_main.py` tidak lagi menambal `Win32Windows`, tapi lapisan layar yang dipilih `platform.py`, jadi jalan di kedua sistem.
+- **CI:** `windows-latest` dan `macos-15-intel`. iMac macOS 13 memakai Intel, dan runner macOS 13 serta 14 sudah dihentikan GitHub. Action di-pin ke commit SHA (checkout v7.0.1, setup-python v7.1.0), izin token hanya `contents: read`, kredensial tidak disimpan di checkout.
+- **Biaya:** repo private, menit macOS dihitung 10 kali lipat. Karena itu CI tidak jalan di setiap push, hanya pull request, push ke master, dan manual.
+- **Sumber:** [runner macOS 14 dihentikan](https://github.blog/changelog/2026-10-01-github-actions-macos-14-runner-image-retirement), [runner macOS 13 dihentikan](https://github.blog/changelog/2025-09-19-github-actions-macos-13-runner-image-is-closing-down/), [macOS 26 GA](https://github.blog/changelog/2026-02-26-macos-26-is-now-generally-available-for-github-hosted-runners/).

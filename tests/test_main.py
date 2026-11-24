@@ -223,6 +223,7 @@ raise SystemExit(code)
     assert result.returncode == 0, result.stderr
 
 
+@pytest.mark.windows
 def test_taskbar_identity_is_kaelo_not_python() -> None:
     # Regresi B4 dari screenshot CP2: taskbar menampilkan ikon Python.
     result = run_python(
@@ -287,11 +288,21 @@ from kaelo.ui.quick_actions import Action
 
 app = QApplication([])
 
-# Test tidak boleh bergantung pada OBS yang sedang terbuka di PC ini.
+# Test tidak boleh bergantung pada aplikasi yang sedang terbuka di komputer ini. Lapisan
+# layar asli tetap dipakai (Win32 atau Mac), hanya daftar dan keadaan jendela yang diganti.
 from PySide6.QtCore import QPoint, QRect
-from kaelo.screen.windows import TargetWindow, Win32Windows, WindowState
-Win32Windows.find_targets = lambda self: [TargetWindow(1, 1, "OBS uji")]
-Win32Windows.inspect = lambda self, target: WindowState(None, QRect(20, 20, 600, 500), QPoint(0, 0), 1.0)
+import kaelo.screen.platform as screen_platform
+from kaelo.screen.windows import TargetWindow, WindowState
+real_platform = screen_platform.create_screen_platform
+
+def fake_platform(*args):
+    screen = real_platform(*args)
+    kind = type(screen.windows)
+    kind.find_targets = lambda self: [TargetWindow(1, 1, "OBS uji")]
+    kind.inspect = lambda self, target: WindowState(None, QRect(20, 20, 600, 500), QPoint(0, 0), 1.0)
+    return screen
+
+screen_platform.create_screen_platform = fake_platform
 
 def find(kind):
     return next(w for w in app.topLevelWidgets() if isinstance(w, kind))

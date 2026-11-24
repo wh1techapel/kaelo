@@ -68,7 +68,7 @@ def main() -> int:
     app = QApplication(sys.argv[:1])  # noqa: F841  (Per-Monitor DPI aware sebelum Win32)
     from kaelo.screen.capture import MssGrabber
     from kaelo.screen.change_watcher import ChangeWatcher, SampleRequest
-    from kaelo.screen.windows import Win32Windows
+    from kaelo.screen.win32 import Win32Windows
 
     OUT.mkdir(parents=True, exist_ok=True)
     fake = subprocess.Popen(
