@@ -44,11 +44,19 @@ def test_ctrl_c_exits_cleanly() -> None:
         """
 import signal
 import threading
+from PySide6.QtCore import QTimer
+from PySide6.QtWidgets import QApplication
 from kaelo.main import main
 
-timer = threading.Timer(1.5, signal.raise_signal, [signal.SIGINT])
-timer.daemon = True
-timer.start()
+app = QApplication([])
+
+def press_ctrl_c_soon():
+    # Seperti Ctrl+C dari terminal, setelah Kaelo terbuka. Mac di CI lebih lambat membuka.
+    timer = threading.Timer(0.5, signal.raise_signal, [signal.SIGINT])
+    timer.daemon = True
+    timer.start()
+
+QTimer.singleShot(0, press_ctrl_c_soon)
 raise SystemExit(main())
 """
     )

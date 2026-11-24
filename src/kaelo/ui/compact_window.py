@@ -583,7 +583,9 @@ class CompactWindow(QWidget):
         return lead
 
     def _build_privacy(self) -> QHBoxLayout:
-        self.privacy_status = TextLabel(PRIVACY, "privacy", wrap=False)
+        # Boleh dua baris: font Mac lebih lebar, dan teks privasi tidak boleh terpotong.
+        self.privacy_status = TextLabel(PRIVACY, "privacy")
+        self.privacy_status.setAlignment(Qt.AlignmentFlag.AlignCenter)
         row = QHBoxLayout()
         row.setContentsMargins(Space.L, Space.XS, Space.L, 0)
         row.setSpacing(Space.S)

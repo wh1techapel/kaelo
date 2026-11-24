@@ -44,6 +44,7 @@ Keputusan di D-023, cara pakai di `docs/TESTING.md`.
 | Regresi penuh di Windows | PASS, 1300 passed, 9 skipped (test Mac) |
 | Test Mac dilewati di Windows | PASS, alasan `butuh mac` |
 | Workflow di GitHub Actions, run pertama | FAIL, lalu diperbaiki: Qt 6.11 tanpa `motionPreference` (Kaelo crash di Mac), tinggi composer kurang 1 baris di font runner Windows, test title bar bergantung urutan |
+| Workflow, run kedua | Windows PASS. macOS 14 gagal, lalu diperbaiki: teks privasi compact terpotong 5 px (font Mac lebih lebar, kini boleh dua baris), Return di Riwayat tidak membuka percakapan di macOS (kini ditangani Kaelo), test Ctrl+C mengirim sinyal sebelum Kaelo terbuka |
 
 ### Belum diuji
 

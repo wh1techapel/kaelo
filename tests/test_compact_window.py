@@ -690,6 +690,23 @@ def test_only_the_draggable_area_shows_a_move_cursor(window: CompactWindow) -> N
 # Layout
 
 
+def test_privacy_line_wraps_instead_of_clipping_with_wider_fonts(
+    qapp: QApplication, window: CompactWindow
+) -> None:
+    # Regresi CI macOS (M3): font Mac lebih lebar, teks privasi terpotong 5 px di lebar 300.
+    start_step(qapp, window)
+    label = window.privacy_status
+    font = label.font()
+    font.setPointSizeF(font.pointSizeF() * 1.3)
+    label.setFont(font)
+    window.resize(300, 600)
+    settle(qapp)
+
+    assert label.wordWrap()
+    assert box_in(label, window).right() < window.width()
+    assert label.height() >= label.heightForWidth(label.width())
+
+
 @pytest.mark.parametrize("size", SIZES)
 @pytest.mark.parametrize("paused", [False, True], ids=["running", "paused"])
 def test_layout_fits(
